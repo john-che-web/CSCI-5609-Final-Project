@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 from tqdm import tqdm
+import zipfile
 
 
 BASE_URL = (
@@ -62,6 +63,52 @@ def download_month(year, month):
 
     return None
 
+def aggregate_airports(df, airport_col, delay_col, airport_type):
+    temp = df.copy()
+
+    temp = temp.rename(columns={
+        airport_col: "Airport"
+    })
+
+    temp["AirportType"] = airport_type
+    temp["YearMonth"] = df["YearMonth"]
+
+    return (
+        temp.groupby(
+            ["YearMonth", "Airport", "AirportType"]
+        )
+        .agg(
+            flights=("FlightDate", "size"),
+            delay_sum=(delay_col, "sum"),
+            delay_count=(delay_col, "count"),
+            cancellations=("Cancelled", "sum"),
+            diversions=("Diverted", "sum"),
+            total_distance=("Distance", "sum"),
+        )
+        .reset_index()
+    )
+
+def finalize_airports(df):
+    if df.empty:
+        return df
+
+    df["avg_delay"] = (
+        df["delay_sum"] /
+        df["delay_count"].mask(df["delay_count"] == 0)
+    )
+
+    df["cancellation_rate"] = (
+        df["cancellations"] / df["flights"]
+    )
+
+    df["diversion_rate"] = (
+        df["diversions"] / df["flights"]
+    )
+
+    return df.drop(columns=[
+        "delay_sum",
+        "delay_count"
+    ])
 
 def aggregate(df, keys):
     """Calculate additive statistics for later aggregation."""
@@ -107,6 +154,28 @@ def combine_aggregates(frames, keys):
         .reset_index()
     )
 
+def combine_airport_aggregates(frames, keys):
+    """Combine airport statistics across months."""
+
+    if not frames:
+        return pd.DataFrame()
+
+    combined = pd.concat(frames, ignore_index=True)
+
+    numeric_cols = [
+        "flights",
+        "delay_sum",
+        "delay_count",
+        "cancellations",
+        "diversions",
+        "total_distance",
+    ]
+
+    return (
+        combined.groupby(keys, dropna=False)[numeric_cols]
+        .sum()
+        .reset_index()
+    )
 
 def finalize(df):
     """Convert additive statistics into visualization metrics."""
@@ -116,12 +185,16 @@ def finalize(df):
 
     df["avg_arrival_delay"] = (
         df["arrival_delay_sum"] /
-        df["arrival_delay_count"].replace(0, pd.NA)
+        df["arrival_delay_count"].mask(
+            df["arrival_delay_count"] == 0
+        )
     )
 
     df["avg_departure_delay"] = (
         df["departure_delay_sum"] /
-        df["departure_delay_count"].replace(0, pd.NA)
+        df["departure_delay_count"].mask(
+            df["departure_delay_count"] == 0
+        )
     )
 
     df["cancellation_rate"] = (
@@ -184,12 +257,28 @@ def run_pipeline(start_year, end_year):
             continue
 
         try:
-            df = pd.read_csv(
-                zip_path,
-                compression="zip",
-                usecols=COLUMNS,
-                low_memory=False
-            )
+            # df = pd.read_csv(
+            #     zip_path,
+            #     compression="zip",
+            #     usecols=COLUMNS,
+            #     low_memory=False
+            # )
+            with zipfile.ZipFile(zip_path) as z:
+                csv_files = [
+                    name for name in z.namelist()
+                    if name.lower().endswith(".csv")
+                ]
+
+                if not csv_files:
+                    raise ValueError(f"No CSV found in {zip_path}")
+
+                with z.open(csv_files[0]) as f:
+                    df = pd.read_csv(
+                        f,
+                        usecols=COLUMNS,
+                        low_memory=False
+                    )
+                    # print(df.columns.tolist())
 
         except Exception as e:
             print(f"Error reading {year}-{month}: {e}")
@@ -228,12 +317,12 @@ def run_pipeline(start_year, end_year):
 
         origin["AirportType"] = "Origin"
 
-        airport_frames.append(
-            aggregate(
-                origin,
-                ["Airport", "AirportType"]
-            )
-        )
+        # airport_frames.append(
+        #     aggregate(
+        #         origin,
+        #         ["Airport", "AirportType"]
+        #     )
+        # )
 
         # Airport arrival statistics.
         dest = df.rename(columns={
@@ -242,13 +331,30 @@ def run_pipeline(start_year, end_year):
 
         dest["AirportType"] = "Destination"
 
+        # airport_frames.append(
+        #     aggregate(
+        #         dest,
+        #         ["Airport", "AirportType"]
+        #     )
+        # )
         airport_frames.append(
-            aggregate(
-                dest,
-                ["Airport", "AirportType"]
+            aggregate_airports(
+                df,
+                "Origin",
+                "DepDelay",
+                "Origin"
             )
         )
 
+        # Airport arrival statistics
+        airport_frames.append(
+            aggregate_airports(
+                df,
+                "Dest",
+                "ArrDelay",
+                "Destination"
+            )
+        )
         # Route statistics.
         route_frames.append(
             aggregate(df, ["Origin", "Dest"])
@@ -264,7 +370,11 @@ def run_pipeline(start_year, end_year):
         ["YearMonth", "Reporting_Airline"]
     )
 
-    airports = combine_aggregates(
+    # airports = combine_aggregates(
+    #     airport_frames,
+    #     ["Airport", "AirportType"]
+    # )
+    airports = combine_airport_aggregates(
         airport_frames,
         ["Airport", "AirportType"]
     )
@@ -276,7 +386,8 @@ def run_pipeline(start_year, end_year):
     # Convert sums/counts into averages and rates.
     save_json(finalize(monthly), "monthly_stats.json")
     save_json(finalize(airlines), "airline_stats.json")
-    save_json(finalize(airports), "airport_stats.json")
+    # save_json(finalize(airports), "airport_stats.json")
+    save_json(finalize_airports(airports), "airport_stats.json")
     save_json(finalize(routes), "route_stats.json")
 
 
