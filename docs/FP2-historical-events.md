@@ -2,6 +2,12 @@
 
 This branch adds local event pages and a separate presentation shell. It does not replace the team's original routes or processed data files. No changes are made to `main`.
 
+## Hosted preview
+
+https://flight-disruptions-francis-team-preview.polite-mochi-6003.chatgpt.site
+
+Anyone with the link can view the aggregate-data preview. The team repository remains private.
+
 ## Run
 
 ```sh
