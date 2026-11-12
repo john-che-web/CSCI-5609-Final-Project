@@ -1,0 +1,34 @@
+[
+  {
+    "YearMonth": "2002-01",
+    "flights": 436336,
+    "cancellations": 7301,
+    "diversions": 498,
+    "total_distance": 322131568.0,
+    "arrival_delay_sum": 1443803.0,
+    "arrival_delay_count": 428537,
+    "departure_delay_sum": 2328464.0,
+    "departure_delay_count": 429035,
+    "operated": 429035,
+    "cancellation_rate": 0.0167325180594771,
+    "diversion_rate": 0.0011413222837446371,
+    "avg_arrival_delay": 3.3691443212604746,
+    "avg_departure_delay": 5.427212232102276
+  },
+  {
+    "YearMonth": "2002-02",
+    "flights": 399535,
+    "cancellations": 4323,
+    "diversions": 413,
+    "total_distance": 296439163.0,
+    "arrival_delay_sum": 467145.0,
+    "arrival_delay_count": 394799,
+    "departure_delay_sum": 1569183.0,
+    "departure_delay_count": 395212,
+    "operated": 395212,
+    "cancellation_rate": 0.010820078341071496,
+    "diversion_rate": 0.0010337016782009086,
+    "avg_arrival_delay": 1.183247677932315,
+    "avg_departure_delay": 3.9704841958240134
+  }
+]
