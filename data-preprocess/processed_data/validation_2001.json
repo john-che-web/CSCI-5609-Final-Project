@@ -1,0 +1,63 @@
+{
+  "official_table": "https://www.bts.gov/archive/publications/transportation_statistics_annual_report/2003/appendix_b/table_059",
+  "checks": [
+    {
+      "date": "2001-09-10",
+      "published_actual": 16905,
+      "published_cancelled": 661,
+      "download_operated": 16905,
+      "download_cancelled": 661,
+      "match": true
+    },
+    {
+      "date": "2001-09-11",
+      "published_actual": 2542,
+      "published_cancelled": 14962,
+      "download_operated": 2541,
+      "download_cancelled": 14962,
+      "match": false
+    },
+    {
+      "date": "2001-09-12",
+      "published_actual": 0,
+      "published_cancelled": 17535,
+      "download_operated": 1,
+      "download_cancelled": 17535,
+      "match": false
+    },
+    {
+      "date": "2001-09-13",
+      "published_actual": 1445,
+      "published_cancelled": 16109,
+      "download_operated": 1445,
+      "download_cancelled": 16109,
+      "match": true
+    },
+    {
+      "date": "2001-09-17",
+      "published_actual": 13708,
+      "published_cancelled": 3518,
+      "download_operated": 13708,
+      "download_cancelled": 3518,
+      "match": true
+    }
+  ],
+  "noncancelled_september12_records": [
+    {
+      "FlightDate": "2001-09-12",
+      "Reporting_Airline": "CO",
+      "Flight_Number_Reporting_Airline": "126",
+      "Origin": "LAX",
+      "Dest": "IAH",
+      "CRSDepTime": "0130",
+      "DepTime": "0130",
+      "ArrTime": "0620",
+      "Cancelled": "0.00",
+      "Diverted": "0.00",
+      "ArrDelay": "-19.00",
+      "DepDelay": "0.00",
+      "ActualElapsedTime": "170.00"
+    }
+  ],
+  "note": "Current BTS download differs from the historical table by one noncancelled record on September 11 and September 12. Preserve source values; no claim that this record confirms a flight physically operated on September 12. FlightDate is scheduled date; determine actual movement from other sources."
+}
