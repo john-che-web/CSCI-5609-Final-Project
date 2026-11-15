@@ -25,3 +25,7 @@ vite.config.ts.timestamp-*
 # Data
 data-preprocess/raw_data
 # data-preprocess/processed_data
+
+# Course instructions
+Workshop.md
+Instruct.md
