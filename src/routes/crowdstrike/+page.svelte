@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {resolve} from '$app/paths';
  import source from '../../../data-preprocess/processed_data/crowdstrike_daily.json';
  type Row=typeof source.rows[number];
  const rows=source.rows;
@@ -81,7 +82,7 @@
 
 <svelte:head><title>CrowdStrike and airline recovery · FP2 draft</title><meta name="description" content="Daily BTS reporting-carrier data around July 19, 2024. Compare five airlines' cancellations, delays and threshold-based recovery."/></svelte:head>
 <main>
- <header><div class="kicker">HISTORICAL DISRUPTIONS / JULY 2024</div><p class="draft">FP2 local prototype · <a href="/covid/">COVID case study</a></p><h1>One outage.<br/>Different recovery paths.</h1><p class="intro">On July 19, a faulty CrowdStrike update disrupted Windows systems worldwide. Daily flight records show how differently five reporting airlines performed during the following days.</p><p class="scope">Fixed comparison: Southwest (WN), Delta (DL), American (AA), SkyWest (OO), United (UA). Selected by 2019 domestic flight-record count; operating carriers, not combined brand networks.</p></header>
+ <header><div class="kicker">HISTORICAL DISRUPTIONS / JULY 2024</div><p class="draft">FP2 local prototype · <a href={resolve('/covid')}>COVID case study</a></p><h1>One outage.<br/>Different recovery paths.</h1><p class="intro">On July 19, a faulty CrowdStrike update disrupted Windows systems worldwide. Daily flight records show how differently five reporting airlines performed during the following days.</p><p class="scope">Fixed comparison: Southwest (WN), Delta (DL), American (AA), SkyWest (OO), United (UA). Selected by 2019 domestic flight-record count; operating carriers, not combined brand networks.</p></header>
  <section class="finding"><strong>47.4%</strong><p>of Delta's recorded flights were cancelled on <b>July 21</b>, two days after the outage.<br/>The five airlines did not show the same pattern. Inspect the days below, then test how the recovery definition changes the comparison.</p></section>
  <section class="panel"><div class="section-head"><div><div class="kicker">01 / FIND THE DISRUPTION</div><h2>Which days stand out?</h2></div><button onclick={reset}>Reset all</button></div><p class="instruction">Each square is an airline-day. Darker color means a higher cancellation rate. Click a square to select an airline and day; the detail charts and readout update together.</p>
  <div class="legend"><b>Cancellation rate</b>{#each [['#edf2eb','<0.5%'],['#c9dfd3','0.5–2%'],['#efc686','2–10%'],['#dc8456','10–30%'],['#a83e35','≥30%']] as [color,label]}<span><i style:background={color}></i>{label}</span>{/each}</div>

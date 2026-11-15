@@ -1,5 +1,7 @@
 <script lang="ts">
- let {initialStart=228,initialEnd=263,initialFocus=242}:{initialStart?:number;initialEnd?:number;initialFocus?:number}=$props();
+ import {resolve} from '$app/paths';
+ import type {Snippet} from 'svelte';
+ let {initialStart=228,initialEnd=263,initialFocus=242,endOfCharts}:{initialStart?:number;initialEnd?:number;initialFocus?:number;endOfCharts?:Snippet}=$props();
  import {untrack} from 'svelte';
  import source from '../../../data-preprocess/processed_data/explore_browser.json';
  type Row=typeof source.rows[number];
@@ -91,7 +93,7 @@
  <p class="coverage"><b>Available months in this range:</b> {coverage.map(c=>`${c.code}: ${c.count}/${end-start+1}`).join(' · ')}. Missing operator-months remain gaps, not zero flights.</p>
  </section>
  <div class="summary"><div><b>{date(months[start])} – {date(months[end])}</b><span>{end-start+1} months selected</span></div><div><b>{fmt(totalRecords)}</b><span>recorded flights in selected series</span></div><div><b>{totalRecords?(100*totalCancelled/totalRecords).toFixed(2)+'%':'No data'}</b><span>cancelled / recorded flights across range</span></div></div>
- <section class="panel"><div class="heading"><div><div class="kicker">01 / FOLLOW THE TREND</div><h2>{metrics[metric].label}</h2></div><span>{date(months[start])} – {date(months[end])}</span></div><p class="instruction">Drag across the plot to inspect a month. Both views and the readout update together. Use the full-period range selector below to move, resize or draw a time window. Lines break where an operator has no record.</p>
+ <section class="panel"><div class="heading"><div><div class="kicker">01 / FOLLOW THE TREND</div><h2>{metrics[metric].label}</h2></div><span>{date(months[start])} – {date(months[end])}</span></div><p class="instruction">Each colored line follows one selected airline, or the national total, for the measure and dates you choose. Gaps mean missing airline-month data, not zero flights. The smaller timeline below always shows national record counts across the full dataset; event labels provide historical context.</p><p class="chart-help"><strong>Try it:</strong> Choose a measure and airlines above. Move or resize the green range below, or drag on the gray track to choose another range. Drag across the main chart to inspect a month; the airline comparison and details update together.</p>
  <div class="legend">{#each selected as code,i}<button class:muted={active!==null&&active!==code} onclick={()=>active=active===code?null:code} aria-pressed={active===code}><i style:background={color(code)}></i>{names[code]??code} ({code})</button>{/each}<span>Click a legend item to highlight its line.</span></div>
  {#if !rangeRows.length}<p class="empty">No records for these operators in this period. Try a different range or airline.</p>{/if}
  <div class="wide"><svg bind:this={mainSvg} class="scrub-chart" viewBox="0 -80 1000 435" role="group" aria-label="Selected monthly metric trends" onpointermove={moveScrub} onpointerup={endScrub} onpointercancel={cancelScrub} onlostpointercapture={cancelScrub}>
@@ -114,7 +116,7 @@
  </svg></div>
  <p class="event-note">Event labels are historical context, not labels for the cause of each delay or cancellation. Hover a label in the main chart for its date. <a href="https://www.transportation.gov/briefing-room/statement-temporary-grounding-boeing-737-max-aircraft-operated-us-airlines-or-us" target="_blank" rel="noreferrer">2019 MAX grounding source</a> · <a href="https://www.transportation.gov/briefing-room/dot-penalizes-southwest-airlines-140-million-2022-holiday-meltdown" target="_blank" rel="noreferrer">2022 Southwest disruption source</a></p>
  </section>
- <section class="panel"><div class="heading"><div><div class="kicker">02 / COMPARE THE SAME MONTH</div><h2>{date(months[focus])}: airline comparison</h2></div><span>Same measure · same month</span></div><p class="instruction">The date cursor above controls this view. Click a bar to highlight that airline in both charts. A missing bar means no usable value, not zero. Monthly averages are shown for this month only.</p>
+ <section class="panel"><div class="heading"><div><div class="kicker">02 / COMPARE THE SAME MONTH</div><h2>{date(months[focus])}: airline comparison</h2></div><span>Same measure · same month</span></div><p class="instruction">The bars and table compare the selected airlines for the same month and measure shown above. A missing value means no usable record, not zero. Delay values are monthly means for valid records, not averages over the selected date range.</p><p class="chart-help"><strong>Try it:</strong> Move the date cursor above or use the month menu to change the month. Click a bar to highlight its airline in both charts.</p>
  <div class="linked-views"><svg viewBox={`0 0 650 ${selected.length*45+68}`} role="img" aria-label="Selected month airline comparison">
  {#each yTicks as t}<line x1={barX(t)} x2={barX(t)} y1="26" y2={selected.length*45+38} class="grid"/><text x={barX(t)} y="16" text-anchor="middle">{short(t)}{metrics[metric].unit==='%'?'%':''}</text>{/each}
  <line x1={barZero} x2={barZero} y1="26" y2={selected.length*45+38} stroke="#a9b8b1"/>
@@ -122,8 +124,9 @@
  </svg><div class="table-scroll"><table><caption>{date(months[focus])} · linked details</caption><thead><tr><th>Operator</th><th>Records</th><th>Cancelled</th><th>{metrics[metric].unit==='%'?'Selected rate':'Selected measure'}</th></tr></thead><tbody>{#each current as d}<tr class:highlight={active===d.code}><th>{d.code}</th><td>{d.row?fmt(d.row.flights):'—'}</td><td>{d.row?fmt(d.row.cancelled):'—'}</td><td>{display(d.value)}</td></tr>{/each}</tbody></table></div></div>
  <p class="selection-note" aria-live="polite">{active?`Highlighted: ${names[active]??active}. Click again to compare all selected series.`:`Comparing ${selected.length===1&&selected[0]==='ALL'?'national totals':selected.join(', ')} in ${date(months[focus])}.`}</p>
  </section>
- <section class="definitions"><h3>What these measures mean</h3><p><b>Recorded flights</b> include cancellations and diversions. <b>Non-cancelled</b> excludes cancellations but includes diversions. Rates divide by all records. Delay uses valid delay records; negative values mean early flights. No monthly averages are pooled into a period mean.</p><p><b>Reporting coverage changes.</b> Some codes only exist in part of the timeline; company names, mergers and reporting structures also change. These are reporting operators, not reconstructed airline networks. National totals are a changing reporting sample. Event markers are context, not proof of causation. Data run from January 2000 through December 2025.</p></section>
- <footer><a href="/">Back to the four-event overview</a> · Local Explore draft</footer>
+ {@render endOfCharts?.()}
+ <section class="definitions" id="case-data-notes"><h3>What these measures mean</h3><p><b>Recorded flights</b> include cancellations and diversions. <b>Non-cancelled</b> excludes cancellations but includes diversions. Rates divide by all records. Delay uses valid delay records; negative values mean early flights. No monthly averages are pooled into a period mean.</p><p><b>Reporting coverage changes.</b> Some codes only exist in part of the timeline; company names, mergers and reporting structures also change. These are reporting operators, not reconstructed airline networks. National totals are a changing reporting sample. Event markers are context, not proof of causation. Data run from January 2000 through December 2025.</p></section>
+ <footer><a href={resolve('/flight-events')}>Back to the four-event overview</a> · Local Explore draft</footer>
 </main>
 
 <style>

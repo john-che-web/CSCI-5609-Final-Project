@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {resolve} from '$app/paths';
  import {untrack} from 'svelte';
  import source from '../../../data-preprocess/processed_data/explore_browser.json';
  type Row=typeof source.rows[number];
@@ -122,7 +123,7 @@
  <p class="selection-note" aria-live="polite">{active?`Highlighted: ${names[active]??active}. Click again to compare all selected series.`:`Comparing ${selected.length===1&&selected[0]==='ALL'?'national totals':selected.join(', ')} in ${date(months[focus])}.`}</p>
  </section>
  <section class="definitions"><h3>What these measures mean</h3><p><b>Recorded flights</b> include cancellations and diversions. <b>Non-cancelled</b> excludes cancellations but includes diversions. Rates divide by all records. Delay uses valid delay records; negative values mean early flights. No monthly averages are pooled into a period mean.</p><p><b>Reporting coverage changes.</b> Some codes only exist in part of the timeline; company names, mergers and reporting structures also change. These are reporting operators, not reconstructed airline networks. National totals are a changing reporting sample. Event markers are context, not proof of causation. Data run from January 2000 through December 2025.</p></section>
- <footer><a href="/">Back to the four-event overview</a> · Local Explore draft</footer>
+ <footer><a href={resolve('/flight-events')}>Back to the four-event overview</a> · Local Explore draft</footer>
 </main>
 
 <style>
