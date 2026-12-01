@@ -1,0 +1,35 @@
+name: Airport Glyphs Review Build
+
+on:
+  push:
+    branches: ['francis/fp3-airport-glyphs']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run check
+      - name: Check future repository-path build
+        env:
+          BASE_PATH: /CSCI-5609-Final-Project
+        run: npm run build
+      - name: Build portable local preview
+        env:
+          BASE_PATH: ''
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airport-glyphs-portable-preview
+          path: build/
+          retention-days: 30
