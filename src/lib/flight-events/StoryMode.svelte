@@ -1,0 +1,203 @@
+﻿<script lang="ts">
+	import { onMount } from 'svelte';
+	import {
+		buildStoryData,
+		getStoryTimeline,
+		storyAirlineNames,
+		storyAirlines,
+		storyEvents,
+		storyMetrics,
+		type StoryMetric,
+		type StorySelection
+	} from './storyMode';
+
+	let section: HTMLElement;
+	let timelineProgress = $state(0);
+	let playbackProgress = $state(0);
+	let planeProgress = $state(0);
+	let playing = $state(false);
+	let selection = $state<StorySelection>('AA');
+	let metric = $state<StoryMetric>('recovery');
+	let reducedMotion = $state(false);
+	let lastFrame = 0;
+
+	const data = $derived(buildStoryData(selection));
+	const timeline = $derived(getStoryTimeline(data, metric));
+	const maxValue = $derived(Math.max(120, Math.ceil(Math.max(...timeline.map((point) => point.normalized ?? 0)) / 20) * 20));
+	const currentProgress = $derived(playing ? playbackProgress : timelineProgress);
+	const currentIndex = $derived(Math.round(currentProgress * (timeline.length - 1)));
+	const current = $derived(timeline[currentIndex] ?? timeline[0]);
+	const currentEvent = $derived(storyEvents.find((event) => event.id === current.baselineEventId) ?? storyEvents[0]);
+
+	const chart = { left: 78, right: 1038, top: 62, bottom: 318, width: 960, height: 256 };
+	const x = (index: number) => chart.left + (index / Math.max(1, timeline.length - 1)) * chart.width;
+	const y = (value: number) => chart.bottom - (value / maxValue) * chart.height;
+	const date = (month: string) =>
+		new Date(`${month}-02T12:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+	const rawValue = (point: (typeof timeline)[number]) => {
+		const value = point.raw[metric === 'cancellations' ? 'cancelled' : metric === 'records' ? 'flights' : metric === 'recovery' ? 'nonCancelled' : metric === 'cancellationRate' ? 'cancellationRate' : 'diversionRate'];
+		return value === null ? 'No data' : `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}${storyMetrics[metric].unit === '%' ? '%' : ''}`;
+	};
+
+	const path = $derived(
+		timeline
+			.map((point, index) => {
+				if (point.normalized === null) return '';
+				const command = index && timeline[index - 1].normalized !== null ? 'L' : 'M';
+				return `${command}${x(index)},${y(point.normalized)}`;
+			})
+			.filter(Boolean)
+			.join(' ')
+	);
+
+	const eventMarkers = $derived(
+		storyEvents.map((event) => ({
+			...event,
+			index: data.months.indexOf(event.anchor),
+			x: x(data.months.indexOf(event.anchor))
+		}))
+	);
+
+	const planeIndex = $derived(Math.round((playing ? playbackProgress : planeProgress) * (timeline.length - 1)));
+	const planePoint = $derived(timeline[planeIndex] ?? timeline[0]);
+	const planeX = $derived(x(planeIndex));
+	const planeY = $derived(y(planePoint.normalized ?? 100));
+	const planePrevious = $derived(timeline[Math.max(0, planeIndex - 1)] ?? planePoint);
+	const planeNext = $derived(timeline[Math.min(timeline.length - 1, planeIndex + 1)] ?? planePoint);
+	const angle = $derived(Math.atan2(y(planeNext.normalized ?? planePoint.normalized ?? 100) - y(planePrevious.normalized ?? planePoint.normalized ?? 100), x(Math.min(timeline.length - 1, planeIndex + 1)) - x(Math.max(0, planeIndex - 1))) * (180 / Math.PI));
+
+
+	function togglePlayback() {
+		if (reducedMotion) return;
+		playing = !playing;
+		if (playing && playbackProgress >= 1) playbackProgress = 0;
+	}
+
+	function resetPlayback() {
+		playing = false;
+		playbackProgress = 0;
+		timelineProgress = 0;
+		planeProgress = 0;
+	}
+
+	function seek(index: number) {
+		playing = false;
+		timelineProgress = index / Math.max(1, timeline.length - 1);
+		playbackProgress = timelineProgress;
+		planeProgress = timelineProgress;
+	}
+
+	function goToEvent(id: string) {
+		const target = document.getElementById(id);
+		if (target) target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+	}
+
+	function animate(timestamp: number) {
+		if (playing) {
+			if (!lastFrame) lastFrame = timestamp;
+			playbackProgress = Math.min(1, playbackProgress + (timestamp - lastFrame) / 28000);
+			timelineProgress = playbackProgress;
+			planeProgress = playbackProgress;
+			lastFrame = timestamp;
+			if (playbackProgress >= 1) playing = false;
+		} else {
+			lastFrame = timestamp;
+		}
+		requestAnimationFrame(animate);
+	}
+
+	onMount(() => {
+		const onScroll = () => {
+			if (playing) playing = false;
+		};
+		const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+		const onMotionChange = () => {
+			reducedMotion = motionQuery.matches;
+			if (reducedMotion) playing = false;
+		};
+		onMotionChange();
+		motionQuery.addEventListener('change', onMotionChange);
+		if (!reducedMotion) requestAnimationFrame(animate);
+		window.addEventListener('scroll', onScroll, { passive: true });
+		window.addEventListener('resize', onScroll);
+		return () => {
+			window.removeEventListener('scroll', onScroll);
+			window.removeEventListener('resize', onScroll);
+			motionQuery.removeEventListener('change', onMotionChange);
+		};
+	});
+</script>
+
+<section bind:this={section} id="story-mode-chart" class="story-mode-stage" aria-label="Continuous airline disruption timeline">
+	<div class="story-mode-sticky">
+		<div class="story-mode-heading">
+			<div>
+				<p class="eyebrow">STORY MODE / 2000–2025</p>
+				<h3>One timeline. Four disruptions. Uneven recovery.</h3>
+				<p>
+					Explore {storyMetrics[metric].label.toLowerCase()} for {storyAirlineNames[selection]}.
+					Each event’s pre-event reference equals 100%.
+				</p>
+			</div>
+			<div class="story-mode-readout" aria-live="polite">
+				<strong>{date(current.month)}</strong>
+				<span>{current.normalized === null ? 'No comparable data' : `${current.normalized.toFixed(1)}% of baseline`}</span>
+				<small>{rawValue(current)} raw · {currentEvent.label} baseline</small>
+			</div>
+		</div>
+
+		<div class="story-mode-controls" aria-label="Story Mode controls">
+			<label>Airline<select bind:value={selection}>
+				<option value="ALL">Primary five airlines</option>
+				{#each storyAirlines as airline}<option value={airline}>{storyAirlineNames[airline]}</option>{/each}
+			</select></label>
+			<label>Measure<select bind:value={metric}>
+				{#each Object.entries(storyMetrics) as [key, definition]}
+					<option value={key}>{definition.label}</option>
+				{/each}
+			</select></label>
+			<div class="playback-controls">
+				<button type="button" onclick={togglePlayback} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} timeline</button>
+				<button type="button" onclick={resetPlayback}>Reset</button>
+			</div>
+		</div>
+		<p id="story-mode-explanation" class="story-mode-description">{storyMetrics[metric].description} Values are normalized separately for each disruption: 100% is that event's baseline, not an industry-wide target. Scroll to move through time; playing the timeline pauses when you scroll.</p>
+		<label class="timeline-slider">Timeline position
+			<input type="range" min="0" max={timeline.length - 1} value={currentIndex} aria-label="Choose a month in the timeline" aria-valuetext={`${date(current.month)}: ${current.normalized === null ? 'no comparable data' : `${current.normalized.toFixed(1)}% of baseline`}`} oninput={(event) => seek(Number((event.currentTarget as HTMLInputElement).value))} />
+		</label>
+
+		<div class="story-mode-chart-wrap">
+			<svg viewBox="0 0 1100 390" role="img" aria-describedby="story-mode-explanation" aria-label={`${storyMetrics[metric].label} timeline with event markers`}>
+				{#each [0, 50, 100, 150, 200] as tick}
+					{#if tick <= maxValue}<line x1={chart.left} x2={chart.right} y1={y(tick)} y2={y(tick)} class="grid" /><text x={chart.left - 12} y={y(tick) + 4} text-anchor="end">{tick}%</text>{/if}
+				{/each}
+				<line x1={chart.left} x2={chart.right} y1={y(100)} y2={y(100)} class="baseline" />
+				<text x={chart.left} y={y(maxValue) - 12} class="axis-title">Normalized index (event baseline = 100%)</text>
+				<path d={path} class="story-line" />
+				{#each eventMarkers as event, index}
+					<line x1={event.x} x2={event.x} y1={chart.top} y2={chart.bottom} class="event-line" />
+					<text x={event.x} y={index % 2 === 0 ? 28 : 45} text-anchor="middle" class="event-label">{event.label}</text>
+				{/each}
+				<g transform={`translate(${planeX} ${planeY}) rotate(${angle}) scale(2.1 1.55)`} class="plane" aria-hidden="true">
+					<path d="M-25 2 C-14 0 -3 0 9 0 L22 -3 L11 3 C0 4 -13 4 -25 3 Z" />
+					<path d="M-3 1 L-13 12 L-8 10 L3 2 Z" />
+					<path d="M-13 1 L-20 -8 L-16 -6 L-8 1 Z" />
+				</g>
+				<circle cx={planeX} cy={planeY} r="5" class="plane-point" />
+				{#each [0, 60, 120, 180, 240, 300, 311] as index}{#if index < timeline.length}<text x={x(index)} y="350" text-anchor="middle">{date(timeline[index].month)}</text>{/if}{/each}
+			</svg>
+		</div>
+
+		<div class="story-mode-events" aria-label="Disruption chapters">
+			{#each eventMarkers as event}
+				<button type="button" onclick={() => { seek(event.index); goToEvent(event.id); }}>
+					<strong>{event.label}</strong><span>{date(event.anchor)} · {event.baselineLabel}</span><em>Open spatial chapter →</em>
+				</button>
+			{/each}
+		</div>
+	</div>
+</section>
+
+<style>
+	.story-mode-stage{height:300vh;position:relative}.story-mode-sticky{position:sticky;top:76px;min-height:calc(100vh - 76px);display:flex;flex-direction:column;justify-content:center;padding:38px 0 44px}.story-mode-heading{display:flex;justify-content:space-between;align-items:end;gap:24px}.story-mode-heading h3{font:clamp(30px,4vw,52px)/1.05 Georgia,serif;font-weight:400;letter-spacing:-1px;margin:12px 0}.story-mode-heading p:not(.eyebrow){max-width:700px;color:#5a6e70;line-height:1.7}.story-mode-readout{min-width:190px;border-top:2px solid #177b74;padding-top:10px;text-align:right}.story-mode-readout strong{display:block;font:28px Georgia,serif;font-weight:400}.story-mode-readout span,.story-mode-readout small{display:block;color:#627371;margin-top:5px}.story-mode-readout small{font-size:11px}.story-mode-controls{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:22px 0 5px}.story-mode-controls label{display:grid;gap:5px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371}.story-mode-controls select{min-width:190px;padding:9px 10px;border:1px solid #cbd6cd;background:#fff;color:#203f4b;font:14px Arial}.playback-controls{display:flex;gap:8px}.playback-controls button,.story-mode-events button{border:1px solid #b8c9be;background:#fff;color:#203f4b;padding:10px 12px;cursor:pointer}.playback-controls button:hover,.story-mode-events button:hover{border-color:#177b74;background:#e7eee5}.story-mode-description{font-size:12px;color:#71817e;margin:0 0 8px}.timeline-slider{display:grid;gap:4px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371;margin:0 0 8px}.timeline-slider input{width:100%;accent-color:#177b74}.playback-controls button:focus-visible,.story-mode-events button:focus-visible,.story-mode-controls select:focus-visible,.timeline-slider input:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}.story-mode-chart-wrap{background:#fff;border:1px solid #d5ddd3;padding:12px 12px 0}.story-mode-chart-wrap svg{display:block;width:100%;height:auto;overflow:visible}.grid{stroke:#dfe6df;stroke-width:1}.baseline{stroke:#177b74;stroke-dasharray:5 5;stroke-width:1}.story-line{fill:none;stroke:#203f4b;stroke-width:3}.event-line{stroke:#d49b5a;stroke-dasharray:3 4}.event-label{font-size:12px;fill:#203f4b}.axis-title{font-size:12px;fill:#627371}.plane{fill:#d49b5a;stroke:#203f4b;stroke-width:1}.plane-point{fill:#177b74;stroke:#fff;stroke-width:2}.story-mode-events{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.story-mode-events button{text-align:left;display:grid;gap:5px}.story-mode-events strong{font:18px Georgia,serif;font-weight:400}.story-mode-events span,.story-mode-events em{font-size:11px;color:#627371;font-style:normal;line-height:1.4}.story-mode-events em{color:#177b74}@media(max-width:700px){.story-mode-stage{height:250vh}.story-mode-sticky{padding:25px 0}.story-mode-heading{display:block}.story-mode-readout{text-align:left;margin-top:18px}.story-mode-controls{display:grid;grid-template-columns:1fr 1fr}.story-mode-controls select{min-width:0;width:100%}.playback-controls{grid-column:1/-1}.story-mode-chart-wrap{overflow-x:auto}.story-mode-chart-wrap svg{min-width:760px}.story-mode-events{grid-template-columns:1fr 1fr}.story-mode-events strong{font-size:15px}}@media(prefers-reduced-motion:reduce){.story-mode-stage{height:auto}.story-mode-sticky{position:relative}.story-mode-events button{scroll-behavior:auto}}
+</style>

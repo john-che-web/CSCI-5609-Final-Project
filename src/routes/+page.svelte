@@ -1,17 +1,19 @@
-<script lang="ts">
+﻿<script lang="ts">
  import {onMount} from 'svelte';
  import September11Spatial from './september11-spatial-glyph/+page.svelte';
  import FinancialSpatial from './financial-crisis-spatial-glyph/+page.svelte';
  import CovidSpatial from './covid-spatial-glyph/+page.svelte';
  import CrowdStrikeSpatial from './crowdstrike-spatial-glyph/+page.svelte';
+ import StoryMode from '#lib/flight-events/StoryMode.svelte';
 
  const chapters=[
   {id:'opening',number:'00',label:'The question',title:'One network. Four shocks. Uneven recovery.'},
-  {id:'september11',number:'01',label:'9/11 attacks',title:'When reopening became a local story.'},
-  {id:'financial',number:'02',label:'Financial crisis',title:'When service shrank without a cancellation spike.'},
-  {id:'covid',number:'03',label:'COVID-19',title:'When the schedule collapsed everywhere—then returned unevenly.'},
-  {id:'crowdstrike',number:'04',label:'CrowdStrike outage',title:'When one day exposed different airport vulnerabilities.'},
-  {id:'synthesis',number:'05',label:'What recovery means',title:'Recovery is not one line going back up.'}
+   {id:'story-mode',number:'01',label:'Story mode',title:'One timeline. Four disruptions. Uneven recovery.'},
+   {id:'september11',number:'02',label:'9/11 attacks',title:'When reopening became a local story.'},
+   {id:'financial',number:'03',label:'Financial crisis',title:'When service shrank without a cancellation spike.'},
+  {id:'covid',number:'03',label:'COVID-19',title:'When the schedule collapsed everywhereâ€”then returned unevenly.'},
+   {id:'crowdstrike',number:'05',label:'CrowdStrike outage',title:'When one day exposed different airport vulnerabilities.'},
+   {id:'synthesis',number:'06',label:'What recovery means',title:'Recovery is not one line going back up.'}
  ];
  let active=$state('opening');
  let observer:IntersectionObserver|undefined;
@@ -47,35 +49,40 @@
   </aside>
   <main class="story">
    <section id="opening" data-story-chapter class="opening story-chapter">
-    <div class="opening-copy"><p class="eyebrow">U.S. AIRLINE RELIABILITY / 2001–2024</p><h1>How does an airline network absorb a shock?</h1><p class="lead">The answer changes depending on where you look.</p><p>Across four disruptions, the national average is only the beginning. Scroll from a shutdown, to a slow contraction, to a system-wide collapse, to a one-day technology outage—and watch the geography of impact change with it.</p><button class="primary" onclick={()=>goTo('september11')}>Start the story ↓</button></div>
-    <aside class="opening-note"><strong>Read the visual language</strong><p>Each spatial view combines airport location, flight volume, cancellation rate and arrival delay. The same map question repeats: which places were hit hardest, and which places regained service first?</p><p class="small">These are descriptive BTS flight records—not passenger counts and not proof that an event alone caused every observed change.</p></aside>
+    <div class="opening-copy"><p class="eyebrow">U.S. AIRLINE RELIABILITY / 2000â€“2025</p><h1>How does an airline network absorb a shock?</h1><p class="lead">The answer changes depending on where you look.</p><p>Across four disruptions, the national average is only the beginning. Scroll from a shutdown, to a slow contraction, to a system-wide collapse, to a one-day technology outageâ€”and watch the geography of impact change with it.</p><button class="primary" onclick={()=>goTo('story-mode')}>Start the story â†“</button></div>
+    <aside class="opening-note"><strong>Read the visual language</strong><p>Each spatial view combines airport location, flight volume, cancellation rate and arrival delay. The same map question repeats: which places were hit hardest, and which places regained service first?</p><p class="small">These are descriptive BTS flight recordsâ€”not passenger counts and not proof that an event alone caused every observed change.</p></aside>
+   </section>
+
+   <section id="story-mode" data-story-chapter class="story-chapter story-mode-section">
+    <div class="section-intro"><p class="eyebrow">01 / STORY MODE</p><p class="prompt"><strong>Scroll through the timeline:</strong> the plane follows normalized flight-volume recovery while event markers establish the sequence of disruptions.</p></div>
+    <StoryMode />
    </section>
 
    <section id="september11" data-story-chapter class="story-chapter event-section">
-    <div class="section-intro"><p class="eyebrow">01 / 9/11 ATTACKS · SEPTEMBER 2001</p><h2>Reopening was a date. Recovery differed by airport.</h2><p>After the national shutdown, airports did not return to the same operating pattern at the same pace. The daily map makes the first lesson concrete: a shared shock creates different local paths back.</p><p class="prompt"><strong>Look for:</strong> the difference between the shutdown day, the reopening window and the airports that continue to show thin service.</p></div>
+    <div class="section-intro"><p class="eyebrow">01 / 9/11 ATTACKS Â· SEPTEMBER 2001</p><h2>Reopening was a date. Recovery differed by airport.</h2><p>After the national shutdown, airports did not return to the same operating pattern at the same pace. The daily map makes the first lesson concrete: a shared shock creates different local paths back.</p><p class="prompt"><strong>Look for:</strong> the difference between the shutdown day, the reopening window and the airports that continue to show thin service.</p></div>
     <div class="embedded-spatial"><September11Spatial /></div>
    </section>
 
    <section id="financial" data-story-chapter class="story-chapter event-section">
-    <div class="section-intro"><p class="eyebrow">02 / FINANCIAL CRISIS · 2006–2010</p><h2>Service can shrink without a cancellation spike.</h2><p>The next disruption moves more slowly. A gradual contraction can hide in a clean cancellation rate because fewer flights may be scheduled in the first place. Compare airports against their reference year instead of reading cancellations alone.</p><p class="prompt"><strong>Look for:</strong> airports where records per day fall while cancellations remain comparatively ordinary.</p></div>
+    <div class="section-intro"><p class="eyebrow">02 / FINANCIAL CRISIS Â· 2006â€“2010</p><h2>Service can shrink without a cancellation spike.</h2><p>The next disruption moves more slowly. A gradual contraction can hide in a clean cancellation rate because fewer flights may be scheduled in the first place. Compare airports against their reference year instead of reading cancellations alone.</p><p class="prompt"><strong>Look for:</strong> airports where records per day fall while cancellations remain comparatively ordinary.</p></div>
     <div class="embedded-spatial"><FinancialSpatial /></div>
    </section>
 
    <section id="covid" data-story-chapter class="story-chapter event-section">
-    <div class="section-intro"><p class="eyebrow">03 / COVID-19 · 2019–2021</p><h2>The schedule collapsed—and “better delays” became misleading.</h2><p>COVID-19 is the stress test for the whole network. Cancellation, flight volume and arrival delay move together in ways that make a single recovery line unreliable. The airport glyphs show where the national collapse was deepest and how uneven the return became.</p><p class="prompt"><strong>Look for:</strong> the month when cancellation pressure peaks, then compare the airports that return toward baseline at different speeds.</p></div>
+    <div class="section-intro"><p class="eyebrow">03 / COVID-19 Â· 2019â€“2021</p><h2>The schedule collapsedâ€”and â€œbetter delaysâ€ became misleading.</h2><p>COVID-19 is the stress test for the whole network. Cancellation, flight volume and arrival delay move together in ways that make a single recovery line unreliable. The airport glyphs show where the national collapse was deepest and how uneven the return became.</p><p class="prompt"><strong>Look for:</strong> the month when cancellation pressure peaks, then compare the airports that return toward baseline at different speeds.</p></div>
     <div class="embedded-spatial"><CovidSpatial /></div>
    </section>
 
    <section id="crowdstrike" data-story-chapter class="story-chapter event-section">
-    <div class="section-intro"><p class="eyebrow">04 / CROWDSTRIKE OUTAGE · JULY 2024</p><h2>One disruption exposed different airport vulnerabilities.</h2><p>This outage is brief, but its geography is not uniform. Some airports absorb the interruption with little visible cancellation pressure; others show a sharper break and a slower return over the observed days.</p><p class="prompt"><strong>Look for:</strong> how airport size, airline mix and the post-event path separate places that look similar in a national summary.</p></div>
+    <div class="section-intro"><p class="eyebrow">04 / CROWDSTRIKE OUTAGE Â· JULY 2024</p><h2>One disruption exposed different airport vulnerabilities.</h2><p>This outage is brief, but its geography is not uniform. Some airports absorb the interruption with little visible cancellation pressure; others show a sharper break and a slower return over the observed days.</p><p class="prompt"><strong>Look for:</strong> how airport size, airline mix and the post-event path separate places that look similar in a national summary.</p></div>
     <div class="embedded-spatial"><CrowdStrikeSpatial /></div>
    </section>
 
    <section id="synthesis" data-story-chapter class="story-chapter synthesis">
     <p class="eyebrow">05 / THE TAKEAWAY</p><h2>Recovery has to be measured in more than one way.</h2>
     <div class="takeaway-grid"><article><span>01</span><h3>Capacity</h3><p>Did scheduled service return to the same month or day in the reference period?</p></article><article><span>02</span><h3>Completed journeys</h3><p>Did flights actually operate, or did cancellation pressure remain high?</p></article><article><span>03</span><h3>Place</h3><p>Did the same recovery happen at every airport, or did the network leave some regions behind?</p></article></div>
-    <p class="closing">The four events belong in one story because they reveal four different shapes of disruption: a national shutdown, a slow contraction, a global collapse and a concentrated technology failure. The common question is not simply “when did flights recover?” It is “what recovered, where, and for whom?”</p>
-    <button class="primary" onclick={()=>goTo('opening')}>Back to the beginning ↑</button>
+    <p class="closing">The four events belong in one story because they reveal four different shapes of disruption: a national shutdown, a slow contraction, a global collapse and a concentrated technology failure. The common question is not simply â€œwhen did flights recover?â€ It is â€œwhat recovered, where, and for whom?â€</p>
+    <button class="primary" onclick={()=>goTo('opening')}>Back to the beginning â†‘</button>
    </section>
   </main>
  </div>
@@ -91,3 +98,5 @@
  @media(max-width:700px){.mast{padding:15px 18px;align-items:flex-start;gap:12px}.mast-note{font-size:10px;text-align:right}.story-shell{display:block;padding:0 18px}.story-rail{position:sticky;top:57px;z-index:40;display:flex;overflow-x:auto;gap:7px;padding:10px 0;background:#f5f3ed}.rail-label{display:none}.story-rail button{flex:0 0 160px;border:1px solid #d5ddd3;padding:11px}.story-rail button.active{border-color:#177b74}.story-rail button strong{font-size:15px}.story-rail button span{font-size:8px}.opening{min-height:auto;display:block;padding:70px 0 90px}.opening h1{font-size:52px}.opening-note{margin-top:50px}.event-section{padding:75px 0 90px}.section-intro h2,.synthesis h2{font-size:37px}.takeaway-grid{grid-template-columns:1fr}.embedded-spatial :global(main .panel){padding:18px 13px}.embedded-spatial :global(main .glyph-map-scroll),.embedded-spatial :global(main .chart-scroll),.embedded-spatial :global(main .table-scroll){overflow-x:auto}}
  @media(prefers-reduced-motion:reduce){:global(html){scroll-behavior:auto}}
 </style>
+
+

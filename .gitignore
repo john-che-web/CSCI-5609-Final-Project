@@ -1,4 +1,4 @@
-node_modules
+﻿node_modules
 
 # Output
 .output
@@ -33,3 +33,14 @@ Instruct.md
 # Airport spatial preprocessing caches (browser JSON remains tracked)
 data-preprocess/spatial_reference/airport-codes.csv
 data-preprocess/spatial_reference/monthly_checkpoints/
+# Local working materials
+/misc/
+/misc_*/
+
+# Local development logs
+/dev-server.log
+/dev-server.err.log
+
+# Generated PDF/image working files
+/pdf-images/
+/CSCI_5609_FP1_Airline_Networks_Proposal_v2.pptx-1.pdf
