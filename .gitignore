@@ -29,3 +29,7 @@ data-preprocess/raw_data
 # Course instructions
 Workshop.md
 Instruct.md
+
+# Airport spatial preprocessing caches (browser JSON remains tracked)
+data-preprocess/spatial_reference/airport-codes.csv
+data-preprocess/spatial_reference/monthly_checkpoints/
