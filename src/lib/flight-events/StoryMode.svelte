@@ -12,6 +12,7 @@
 	} from './storyMode';
 
 	let section: HTMLElement;
+	let chartScroller: HTMLElement;
 	let timelineProgress = $state(0);
 	let playbackProgress = $state(0);
 	let planeProgress = $state(0);
@@ -29,8 +30,13 @@
 	const current = $derived(timeline[currentIndex] ?? timeline[0]);
 	const currentEvent = $derived(storyEvents.find((event) => event.id === current.baselineEventId) ?? storyEvents[0]);
 
-	const chart = { left: 78, right: 1038, top: 62, bottom: 318, width: 960, height: 256 };
-	const x = (index: number) => chart.left + (index / Math.max(1, timeline.length - 1)) * chart.width;
+	const chart = { left: 78, top: 62, bottom: 318, height: 256 };
+	const monthWidth = 18;
+	const plotWidth = $derived(Math.max(960, (timeline.length - 1) * monthWidth));
+	const chartRight = $derived(chart.left + plotWidth);
+	const svgWidth = $derived(chartRight + 36);
+	const dateTickIndexes = $derived(timeline.map((_, index) => index).filter((index) => index % 12 === 0 || index === timeline.length - 1));
+	const x = (index: number) => chart.left + index * monthWidth;
 	const y = (value: number) => chart.bottom - (value / maxValue) * chart.height;
 	const date = (month: string) =>
 		new Date(`${month}-02T12:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
@@ -80,11 +86,22 @@
 		planeProgress = 0;
 	}
 
+	function alignChartToPlane(index: number) {
+		if (!chartScroller) return;
+		const target = x(index) - chartScroller.clientWidth / 2;
+		chartScroller.scrollLeft = Math.max(0, target);
+	}
+
+	function scrollToPlane(index: number) {
+		requestAnimationFrame(() => alignChartToPlane(index));
+	}
+
 	function seek(index: number) {
 		playing = false;
 		timelineProgress = index / Math.max(1, timeline.length - 1);
 		playbackProgress = timelineProgress;
 		planeProgress = timelineProgress;
+		scrollToPlane(index);
 	}
 
 	function goToEvent(id: string) {
@@ -98,6 +115,7 @@
 			playbackProgress = Math.min(1, playbackProgress + (timestamp - lastFrame) / 28000);
 			timelineProgress = playbackProgress;
 			planeProgress = playbackProgress;
+			alignChartToPlane(Math.round(playbackProgress * (timeline.length - 1)));
 			lastFrame = timestamp;
 			if (playbackProgress >= 1) playing = false;
 		} else {
@@ -166,25 +184,38 @@
 			<input type="range" min="0" max={timeline.length - 1} value={currentIndex} aria-label="Choose a month in the timeline" aria-valuetext={`${date(current.month)}: ${current.normalized === null ? 'no comparable data' : `${current.normalized.toFixed(1)}% of baseline`}`} oninput={(event) => seek(Number((event.currentTarget as HTMLInputElement).value))} />
 		</label>
 
-		<div class="story-mode-chart-wrap">
-			<svg viewBox="0 0 1100 390" role="img" aria-describedby="story-mode-explanation" aria-label={`${storyMetrics[metric].label} timeline with event markers`}>
-				{#each [0, 50, 100, 150, 200] as tick}
-					{#if tick <= maxValue}<line x1={chart.left} x2={chart.right} y1={y(tick)} y2={y(tick)} class="grid" /><text x={chart.left - 12} y={y(tick) + 4} text-anchor="end">{tick}%</text>{/if}
+		<div bind:this={chartScroller} class="story-mode-chart-wrap">
+			<svg viewBox={`0 0 ${svgWidth} 390`} width={svgWidth} role="img" aria-describedby="story-mode-explanation" aria-label={`${storyMetrics[metric].label} timeline with event markers`}>
+				<defs>
+					<linearGradient id="chart-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#142f42" /><stop offset="100%" stop-color="#244d5a" /></linearGradient>
+					<linearGradient id="line-sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#087e7a" /><stop offset="50%" stop-color="#173e4c" /><stop offset="100%" stop-color="#0b6f77" /></linearGradient>
+					<filter id="soft-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+					<filter id="plane-glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="7" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+				</defs>
+				{#each eventMarkers as event}
+					<rect x={event.x - 28} y={chart.top} width="56" height={chart.height} class="event-zone" />
 				{/each}
-				<line x1={chart.left} x2={chart.right} y1={y(100)} y2={y(100)} class="baseline" />
+				{#each [0, 50, 100, 150, 200] as tick}
+					{#if tick <= maxValue}<line x1={chart.left} x2={chartRight} y1={y(tick)} y2={y(tick)} class="grid" /><text x={chart.left - 12} y={y(tick) + 4} text-anchor="end" class="axis-tick">{tick}%</text>{/if}
+				{/each}
+				<line x1={chart.left} x2={chartRight} y1={y(100)} y2={y(100)} class="baseline-shadow" />
+				<line x1={chart.left} x2={chartRight} y1={y(100)} y2={y(100)} class="baseline" />
 				<text x={chart.left} y={y(maxValue) - 12} class="axis-title">Normalized index (event baseline = 100%)</text>
+				<path d={path} class="story-line-glow" />
 				<path d={path} class="story-line" />
 				{#each eventMarkers as event, index}
 					<line x1={event.x} x2={event.x} y1={chart.top} y2={chart.bottom} class="event-line" />
 					<text x={event.x} y={index % 2 === 0 ? 28 : 45} text-anchor="middle" class="event-label">{event.label}</text>
 				{/each}
+				<line x1={Math.max(chart.left, planeX - 62)} x2={planeX - 20} y1={planeY} y2={planeY} class="contrail" />
+				<circle cx={planeX} cy={planeY} r="15" class="plane-aura" />
 				<g transform={`translate(${planeX} ${planeY}) rotate(${angle}) scale(2.1 1.55)`} class="plane" aria-hidden="true">
 					<path d="M-25 2 C-14 0 -3 0 9 0 L22 -3 L11 3 C0 4 -13 4 -25 3 Z" />
 					<path d="M-3 1 L-13 12 L-8 10 L3 2 Z" />
 					<path d="M-13 1 L-20 -8 L-16 -6 L-8 1 Z" />
 				</g>
 				<circle cx={planeX} cy={planeY} r="5" class="plane-point" />
-				{#each [0, 60, 120, 180, 240, 300, 311] as index}{#if index < timeline.length}<text x={x(index)} y="350" text-anchor="middle">{date(timeline[index].month)}</text>{/if}{/each}
+				{#each dateTickIndexes as index}<text x={x(index)} y="350" text-anchor="middle" class="axis-date">{date(timeline[index].month)}</text>{/each}
 			</svg>
 		</div>
 
@@ -199,5 +230,5 @@
 </section>
 
 <style>
-	.story-mode-stage{height:300vh;position:relative}.story-mode-sticky{position:sticky;top:76px;min-height:calc(100vh - 76px);display:flex;flex-direction:column;justify-content:center;padding:38px 0 44px}.story-mode-heading{display:flex;justify-content:space-between;align-items:end;gap:24px}.story-mode-heading h3{font:clamp(30px,4vw,52px)/1.05 Georgia,serif;font-weight:400;letter-spacing:-1px;margin:12px 0}.story-mode-heading p:not(.eyebrow){max-width:700px;color:#5a6e70;line-height:1.7}.story-mode-readout{min-width:190px;border-top:2px solid #177b74;padding-top:10px;text-align:right}.story-mode-readout strong{display:block;font:28px Georgia,serif;font-weight:400}.story-mode-readout span,.story-mode-readout small{display:block;color:#627371;margin-top:5px}.story-mode-readout small{font-size:11px}.story-mode-controls{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:22px 0 5px}.story-mode-controls label{display:grid;gap:5px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371}.story-mode-controls select{min-width:190px;padding:9px 10px;border:1px solid #cbd6cd;background:#fff;color:#203f4b;font:14px Arial}.playback-controls{display:flex;gap:8px}.playback-controls button,.story-mode-events button{border:1px solid #b8c9be;background:#fff;color:#203f4b;padding:10px 12px;cursor:pointer}.playback-controls button:hover,.story-mode-events button:hover{border-color:#177b74;background:#e7eee5}.story-mode-description{font-size:12px;color:#71817e;margin:0 0 8px}.timeline-slider{display:grid;gap:4px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371;margin:0 0 8px}.timeline-slider input{width:100%;accent-color:#177b74}.playback-controls button:focus-visible,.story-mode-events button:focus-visible,.story-mode-controls select:focus-visible,.timeline-slider input:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}.story-mode-chart-wrap{background:#fff;border:1px solid #d5ddd3;padding:12px 12px 0}.story-mode-chart-wrap svg{display:block;width:100%;height:auto;overflow:visible}.grid{stroke:#dfe6df;stroke-width:1}.baseline{stroke:#177b74;stroke-dasharray:5 5;stroke-width:1}.story-line{fill:none;stroke:#203f4b;stroke-width:3}.event-line{stroke:#d49b5a;stroke-dasharray:3 4}.event-label{font-size:12px;fill:#203f4b}.axis-title{font-size:12px;fill:#627371}.plane{fill:#d49b5a;stroke:#203f4b;stroke-width:1}.plane-point{fill:#177b74;stroke:#fff;stroke-width:2}.story-mode-events{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.story-mode-events button{text-align:left;display:grid;gap:5px}.story-mode-events strong{font:18px Georgia,serif;font-weight:400}.story-mode-events span,.story-mode-events em{font-size:11px;color:#627371;font-style:normal;line-height:1.4}.story-mode-events em{color:#177b74}@media(max-width:700px){.story-mode-stage{height:250vh}.story-mode-sticky{padding:25px 0}.story-mode-heading{display:block}.story-mode-readout{text-align:left;margin-top:18px}.story-mode-controls{display:grid;grid-template-columns:1fr 1fr}.story-mode-controls select{min-width:0;width:100%}.playback-controls{grid-column:1/-1}.story-mode-chart-wrap{overflow-x:auto}.story-mode-chart-wrap svg{min-width:760px}.story-mode-events{grid-template-columns:1fr 1fr}.story-mode-events strong{font-size:15px}}@media(prefers-reduced-motion:reduce){.story-mode-stage{height:auto}.story-mode-sticky{position:relative}.story-mode-events button{scroll-behavior:auto}}
+	.story-mode-stage{height:300vh;position:relative}.story-mode-sticky{position:sticky;top:76px;min-height:calc(100vh - 76px);display:flex;flex-direction:column;justify-content:center;padding:38px 0 44px}.story-mode-heading{display:flex;justify-content:space-between;align-items:end;gap:24px}.story-mode-heading h3{font:clamp(30px,4vw,52px)/1.05 Georgia,serif;font-weight:400;letter-spacing:-1px;margin:12px 0}.story-mode-heading p:not(.eyebrow){max-width:700px;color:#5a6e70;line-height:1.7}.story-mode-readout{min-width:190px;border-top:2px solid #177b74;padding-top:10px;text-align:right}.story-mode-readout strong{display:block;font:28px Georgia,serif;font-weight:400}.story-mode-readout span,.story-mode-readout small{display:block;color:#627371;margin-top:5px}.story-mode-readout small{font-size:11px}.story-mode-controls{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:22px 0 5px}.story-mode-controls label{display:grid;gap:5px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371}.story-mode-controls select{min-width:190px;padding:9px 10px;border:1px solid #cbd6cd;background:#fff;color:#203f4b;font:14px Arial}.playback-controls{display:flex;gap:8px}.playback-controls button,.story-mode-events button{border:1px solid #b8c9be;background:#fff;color:#203f4b;padding:10px 12px;cursor:pointer}.playback-controls button:hover,.story-mode-events button:hover{border-color:#177b74;background:#e7eee5}.story-mode-description{font-size:12px;color:#71817e;margin:0 0 8px}.timeline-slider{display:grid;gap:4px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371;margin:0 0 8px}.timeline-slider input{width:100%;accent-color:#177b74}.playback-controls button:focus-visible,.story-mode-events button:focus-visible,.story-mode-controls select:focus-visible,.timeline-slider input:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}.story-mode-chart-wrap{min-width:0;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;background-image:linear-gradient(rgba(247,250,249,.72),rgba(247,250,249,.78)),url("/sky-wallpaper.jpg");background-size:cover;background-position:center;border:1px solid #d5ddd3;padding:12px 12px 0;animation:sky-shift 36s ease-in-out infinite alternate}.story-mode-chart-wrap svg{display:block;width:auto;max-width:none;height:auto;overflow:visible}.story-mode-chart-wrap{scrollbar-color:#177b74 rgba(255,255,255,.25);scrollbar-width:thin}@keyframes sky-shift{from{background-position:45% 50%}to{background-position:55% 50%}}.grid{stroke:#173e4c;stroke-width:1;opacity:.14}.axis-tick{fill:#173e4c;font-weight:600}.baseline-shadow{stroke:#8ce4d2;stroke-width:10;opacity:.1;filter:url(#soft-glow)}.baseline{stroke:#8ce4d2;stroke-dasharray:5 5;stroke-width:1.5;opacity:.8}.story-line-glow{fill:none;stroke:#087e7a;stroke-width:9;opacity:.14;filter:url(#soft-glow)}.story-line{fill:none;stroke:url(#line-sheen);stroke-width:3.5;filter:url(#soft-glow)}.event-zone{fill:#d49b5a;opacity:.08}.event-line{stroke:#f0c47a;stroke-dasharray:3 4;stroke-width:1.5}.event-label{font-size:12px;fill:#173e4c;font-weight:700}.axis-title{font-size:12px;fill:#173e4c;font-weight:600}.axis-date{fill:#173e4c;font-weight:600}.plane-aura{fill:#f0c47a;opacity:.3;filter:url(#plane-glow)}.contrail{stroke:#f0c47a;stroke-width:2;stroke-linecap:round;opacity:.65;stroke-dasharray:2 7}.plane{fill:#f0c47a;stroke:#fff8df;stroke-width:1.2;filter:url(#plane-glow)}.plane-point{fill:#72e0ca;stroke:#fff;stroke-width:2}.story-mode-events{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.story-mode-events button{text-align:left;display:grid;gap:5px}.story-mode-events strong{font:18px Georgia,serif;font-weight:400}.story-mode-events span,.story-mode-events em{font-size:11px;color:#627371;font-style:normal;line-height:1.4}.story-mode-events em{color:#177b74}@media(max-width:700px){.story-mode-stage{height:250vh}.story-mode-sticky{padding:25px 0}.story-mode-heading{display:block}.story-mode-readout{text-align:left;margin-top:18px}.story-mode-controls{display:grid;grid-template-columns:1fr 1fr}.story-mode-controls select{min-width:0;width:100%}.playback-controls{grid-column:1/-1}.story-mode-chart-wrap{overflow-x:auto}.story-mode-chart-wrap svg{min-width:760px}.story-mode-events{grid-template-columns:1fr 1fr}.story-mode-events strong{font-size:15px}}@media(prefers-reduced-motion:reduce){.story-mode-chart-wrap{animation:none}.story-mode-stage{height:auto}.story-mode-sticky{position:relative}.story-mode-events button{scroll-behavior:auto}}
 </style>
