@@ -56,6 +56,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let buildingObjects: THREE.Object3D[] = [];
 	let cloudObjects: THREE.Group[] = [];
 	let cloudDeckObjects: THREE.Object3D[] = [];
+	let cloudDeckMaterials: THREE.MeshBasicMaterial[] = [];
 	let birdObjects: THREE.Group[] = [];
 	let airportObjects: THREE.Object3D[] = [];
 	let parkedAircraftObjects: THREE.Group[] = [];
@@ -238,6 +239,16 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	function loadEnvironmentAssets(): void {
 		applyPbrMaps(runwaySurfaceMaterials, 'asphalt_02', 2.5, 7);
 		applyPbrMaps(concreteSurfaceMaterials, 'concrete_floor_02', 4, 4);
+		const cloudTexture = environmentTextureLoader.load('/assets/environment/clouds/fx_cloudalpha09.png', (texture) => {
+			texture.colorSpace = THREE.SRGBColorSpace;
+			texture.wrapS = THREE.RepeatWrapping;
+			texture.wrapT = THREE.RepeatWrapping;
+			for (const cloudMaterial of cloudDeckMaterials) {
+				cloudMaterial.map = texture;
+				cloudMaterial.needsUpdate = true;
+			}
+		});
+		cloudTexture.colorSpace = THREE.SRGBColorSpace;
 		environmentHdrLoader.load('/assets/environment/polyhaven/cloud_layers_1k.hdr', (texture) => {
 			texture.mapping = THREE.EquirectangularReflectionMapping;
 			environmentTexture = texture;
@@ -395,16 +406,15 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 	function makeCloudDeck(): THREE.Group {
 		const group = new THREE.Group();
-		const deckMaterial = new THREE.MeshStandardMaterial({ color: '#f2fbff', roughness: 1, transparent: true, opacity: 0.92, depthWrite: true });
-		const deck = new THREE.Mesh(new THREE.PlaneGeometry(150, 230), deckMaterial);
-		deck.rotation.x = -Math.PI / 2;
-		deck.position.set(0, 2.35, -87);
-		group.add(deck);
-		for (let index = 0; index < 9; index += 1) {
-			const bank = new THREE.Mesh(new THREE.SphereGeometry(13 + (index % 3) * 3, 20, 10), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.34, depthWrite: false }));
-			bank.scale.set(1.8, 0.16, 0.75);
-			bank.position.set((index % 3 - 1) * 28, 2.7 + (index % 2) * 0.4, -24 - index * 18);
-			group.add(bank);
+		for (let index = 0; index < 8; index += 1) {
+			const cloudMaterial = new THREE.MeshBasicMaterial({ color: '#eefaff', transparent: true, opacity: 0.72, depthWrite: false, depthTest: true, alphaTest: 0.04, side: THREE.DoubleSide });
+			cloudDeckMaterials.push(cloudMaterial);
+			const layer = new THREE.Mesh(new THREE.PlaneGeometry(46, 34), cloudMaterial);
+			layer.rotation.x = -Math.PI / 2;
+			layer.position.set((index % 2 ? 1 : -1) * 18, 1.15 + (index % 3) * 0.16, -20 - index * 21);
+			layer.rotation.z = (index % 3 - 1) * 0.08;
+			layer.renderOrder = -1;
+			group.add(layer);
 		}
 		return group;
 	}
@@ -681,7 +691,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		const width = Math.max(1, host.clientWidth);
 		const height = Math.max(260, Math.min(560, width * 0.48));
 		renderer.setSize(width, height, false);
-		renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+		renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
 		camera.aspect = width / height;
 		camera.updateProjectionMatrix();
 	}
@@ -739,7 +749,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		setObjectOpacity(airportObjects, airportOpacity);
 		setObjectOpacity(runwayObjects, airportOpacity);
 		setObjectOpacity(cloudObjects, Math.max(cloudOpacity * 0.22, birdOpacity * 0.1));
-		setObjectOpacity(cloudDeckObjects, cloudOpacity);
+		setObjectOpacity(cloudDeckObjects, cloudOpacity * 0.72);
 		setObjectOpacity(birdObjects, birdOpacity);
 		if (groundObject) setObjectOpacity([groundObject], grassOpacity);
 		const skyColor = new THREE.Color('#a9def5').lerp(new THREE.Color('#c4ecfa'), cloudOpacity * 0.35);
