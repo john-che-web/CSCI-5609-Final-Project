@@ -4,6 +4,7 @@
 	import {
 		buildStoryData,
 		getStoryTimeline,
+		flightTiming,
 		storyAirlineNames,
 		storyAirlines,
 		storyEvents,
@@ -184,7 +185,7 @@
 		animationFrame = undefined;
 		if (playing) {
 			if (!lastFrame) lastFrame = timestamp;
-			playbackProgress = Math.min(1, playbackProgress + (timestamp - lastFrame) / 45000);
+			playbackProgress = Math.min(1, playbackProgress + (timestamp - lastFrame) / (flightTiming.totalSeconds * 1000));
 			timelineProgress = playbackProgress;
 			planeProgress = playbackProgress;
 			alignChartToPlane(Math.round(playbackProgress * (timeline.length - 1)));

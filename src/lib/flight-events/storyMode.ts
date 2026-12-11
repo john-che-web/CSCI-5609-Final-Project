@@ -48,11 +48,20 @@ export const storyMetrics: Record<StoryMetric, { label: string; unit: string; de
 	}
 };
 
+export const flightTiming = {
+	departureSeconds: 5,
+	ascentSeconds: 3,
+	graphSeconds: 90,
+	descentSeconds: 4,
+	arrivalSeconds: 5,
+	totalSeconds: 107
+} as const;
+
 export const flightPhases = {
-	departureEnd: 5 / 45,
-	graphBegins: 8 / 45,
-	graphEnds: 36 / 45,
-	descentEnd: 40 / 45,
+	departureEnd: flightTiming.departureSeconds / flightTiming.totalSeconds,
+	graphBegins: (flightTiming.departureSeconds + flightTiming.ascentSeconds) / flightTiming.totalSeconds,
+	graphEnds: (flightTiming.departureSeconds + flightTiming.ascentSeconds + flightTiming.graphSeconds) / flightTiming.totalSeconds,
+	descentEnd: (flightTiming.departureSeconds + flightTiming.ascentSeconds + flightTiming.graphSeconds + flightTiming.descentSeconds) / flightTiming.totalSeconds,
 	arrivalEnd: 1
 } as const;
 
