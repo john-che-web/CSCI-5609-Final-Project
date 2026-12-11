@@ -70,6 +70,8 @@
 	const aircraftLoader = new GLTFLoader();
 	const aircraftTargetLength = 5.4;
 	const aircraftGroundOffset = -0.34;
+	const pitchDeadband = THREE.MathUtils.degToRad(2.5);
+	const pitchGain = 1.35;
 
 	const airborneHeight = 5.6;
 	const departureEndZ = -38;
@@ -564,7 +566,8 @@
 		const nextZ = worldZ(nextPhase);
 		const forwardDistance = Math.max(0.001, previousZ - nextZ);
 		const slope = Math.atan2(flightAltitudeAt(nextPhase, flightValues) - flightAltitudeAt(previousPhase, flightValues), forwardDistance);
-		desiredPlanePitch = Math.max(-0.34, Math.min(0.34, slope * 1.15));
+		const significantSlope = Math.abs(slope) <= pitchDeadband ? 0 : Math.sign(slope) * (Math.abs(slope) - pitchDeadband);
+		desiredPlanePitch = Math.max(-0.34, Math.min(0.34, significantSlope * pitchGain));
 
 		const planeZ = worldZ(progress);
 		plane.position.set(0, planeY, planeZ);
