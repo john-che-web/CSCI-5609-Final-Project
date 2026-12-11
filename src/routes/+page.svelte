@@ -11,7 +11,7 @@
    {id:'story-mode',number:'01',label:'Story mode',title:'One timeline. Four disruptions. Uneven recovery.'},
    {id:'september11',number:'02',label:'9/11 attacks',title:'When reopening became a local story.'},
    {id:'financial',number:'03',label:'Financial crisis',title:'When service shrank without a cancellation spike.'},
-  {id:'covid',number:'03',label:'COVID-19',title:'When the schedule collapsed everywhere—then returned unevenly.'},
+  {id:'covid',number:'04',label:'COVID-19',title:'When the schedule collapsed everywhere—then returned unevenly.'},
    {id:'crowdstrike',number:'05',label:'CrowdStrike outage',title:'When one day exposed different airport vulnerabilities.'},
    {id:'synthesis',number:'06',label:'What recovery means',title:'Recovery is not one line going back up.'}
  ];

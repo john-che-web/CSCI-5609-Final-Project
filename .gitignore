@@ -41,6 +41,9 @@ data-preprocess/spatial_reference/monthly_checkpoints/
 /dev-server.log
 /dev-server.err.log
 
+# Local project scope/maintenance notes
+/PROJECT_SCOPE.local.md
+
 # Generated PDF/image working files
 /pdf-images/
 /CSCI_5609_FP1_Airline_Networks_Proposal_v2.pptx-1.pdf

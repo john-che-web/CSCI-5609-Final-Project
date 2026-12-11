@@ -1,5 +1,6 @@
 ﻿<script lang="ts">
 	import { onMount } from 'svelte';
+	import FlightChaseScene from './FlightChaseScene.svelte';
 	import {
 		buildStoryData,
 		getStoryTimeline,
@@ -7,9 +8,17 @@
 		storyAirlines,
 		storyEvents,
 		storyMetrics,
+		flightProgressFromGraphProgress,
+		graphProgressFromFlightProgress,
 		type StoryMetric,
 		type StorySelection
 	} from './storyMode';
+	import {
+		dispatchStoryAction,
+		type StoryAction,
+		type StoryActionHandlers,
+		type StoryCameraView
+	} from './storyActions';
 
 	let section: HTMLElement;
 	let chartScroller: HTMLElement;
@@ -19,8 +28,12 @@
 	let playing = $state(false);
 	let selection = $state<StorySelection>('AA');
 	let metric = $state<StoryMetric>('recovery');
+	let cameraView = $state<StoryCameraView>('chase');
+	let cameraModeEnabled = $state(false);
+	let inspectedEvent = $state<string | null>(null);
 	let reducedMotion = $state(false);
 	let lastFrame = 0;
+	let animationFrame: number | undefined;
 
 	const planePalettes: Record<StorySelection, { main: string; depth: string; glow: string }> = {
 		ALL: { main: '#123b66', depth: '#071f3d', glow: '#6ea8d8' },
@@ -32,9 +45,11 @@
 	};
 	const data = $derived(buildStoryData(selection));
 	const timeline = $derived(getStoryTimeline(data, metric));
+	const normalizedSeries = $derived(timeline.map((point) => point.normalized));
 	const maxValue = $derived(Math.max(120, Math.ceil(Math.max(...timeline.map((point) => point.normalized ?? 0)) / 20) * 20));
 	const currentProgress = $derived(playing ? playbackProgress : timelineProgress);
-	const currentIndex = $derived(Math.round(currentProgress * (timeline.length - 1)));
+	const graphProgress = $derived(graphProgressFromFlightProgress(currentProgress));
+	const currentIndex = $derived(Math.round(graphProgress * (timeline.length - 1)));
 	const current = $derived(timeline[currentIndex] ?? timeline[0]);
 	const currentEvent = $derived(storyEvents.find((event) => event.id === current.baselineEventId) ?? storyEvents[0]);
 	const planePalette = $derived(planePalettes[selection]);
@@ -74,26 +89,69 @@
 		}))
 	);
 
-	const planeIndex = $derived(Math.round((playing ? playbackProgress : planeProgress) * (timeline.length - 1)));
+	const planeIndex = $derived(Math.round(graphProgressFromFlightProgress(playing ? playbackProgress : planeProgress) * (timeline.length - 1)));
 	const planePoint = $derived(timeline[planeIndex] ?? timeline[0]);
 	const planeX = $derived(x(planeIndex));
 	const planeY = $derived(y(planePoint.normalized ?? 100));
 	const planePrevious = $derived(timeline[Math.max(0, planeIndex - 1)] ?? planePoint);
 	const planeNext = $derived(timeline[Math.min(timeline.length - 1, planeIndex + 1)] ?? planePoint);
 	const angle = $derived(Math.atan2(y(planeNext.normalized ?? planePoint.normalized ?? 100) - y(planePrevious.normalized ?? planePoint.normalized ?? 100), x(Math.min(timeline.length - 1, planeIndex + 1)) - x(Math.max(0, planeIndex - 1))) * (180 / Math.PI));
-
-
 	function togglePlayback() {
 		if (reducedMotion) return;
 		playing = !playing;
 		if (playing && playbackProgress >= 1) playbackProgress = 0;
 	}
 
-	function resetPlayback() {
+	function stepStory(direction: -1 | 1) {
+		seek(Math.max(0, Math.min(timeline.length - 1, currentIndex + direction)));
+	}
+
+	function scrubTo(progress: number) {
+		seek(Math.max(0, Math.min(1, progress)) * Math.max(1, timeline.length - 1));
+	}
+
+	function inspectEvent(id: string) {
+		const event = storyEvents.find((candidate) => candidate.id === id);
+		if (!event) return;
+		inspectedEvent = id;
+		seek(data.months.indexOf(event.anchor));
+		goToEvent(event.sectionId);
+	}
+
+	function setCameraView(view: StoryCameraView) {
+		cameraView = view;
+	}
+
+	function toggleCameraMode() {
+		cameraModeEnabled = !cameraModeEnabled;
+	}
+
+	function resetStory() {
 		playing = false;
 		playbackProgress = 0;
 		timelineProgress = 0;
 		planeProgress = 0;
+		selection = 'AA';
+		metric = 'recovery';
+		cameraView = 'chase';
+		cameraModeEnabled = false;
+		inspectedEvent = null;
+		lastFrame = 0;
+		if (chartScroller) chartScroller.scrollLeft = 0;
+	}
+
+	const actionHandlers: StoryActionHandlers = {
+		togglePlayback,
+		stepStory,
+		scrubTo,
+		inspectEvent,
+		setCameraView,
+		resetStory,
+		toggleCameraMode
+	};
+
+	function dispatch(action: StoryAction) {
+		dispatchStoryAction(action, actionHandlers);
 	}
 
 	function alignChartToPlane(index: number) {
@@ -108,10 +166,13 @@
 
 	function seek(index: number) {
 		playing = false;
-		timelineProgress = index / Math.max(1, timeline.length - 1);
-		playbackProgress = timelineProgress;
-		planeProgress = timelineProgress;
-		scrollToPlane(index);
+		const clampedIndex = Math.max(0, Math.min(timeline.length - 1, Math.round(index)));
+		const graphPosition = clampedIndex / Math.max(1, timeline.length - 1);
+		const flightPosition = flightProgressFromGraphProgress(graphPosition);
+		timelineProgress = flightPosition;
+		playbackProgress = flightPosition;
+		planeProgress = flightPosition;
+		scrollToPlane(clampedIndex);
 	}
 
 	function goToEvent(id: string) {
@@ -120,9 +181,10 @@
 	}
 
 	function animate(timestamp: number) {
+		animationFrame = undefined;
 		if (playing) {
 			if (!lastFrame) lastFrame = timestamp;
-			playbackProgress = Math.min(1, playbackProgress + (timestamp - lastFrame) / 28000);
+			playbackProgress = Math.min(1, playbackProgress + (timestamp - lastFrame) / 45000);
 			timelineProgress = playbackProgress;
 			planeProgress = playbackProgress;
 			alignChartToPlane(Math.round(playbackProgress * (timeline.length - 1)));
@@ -131,26 +193,31 @@
 		} else {
 			lastFrame = timestamp;
 		}
-		requestAnimationFrame(animate);
+		if (!reducedMotion) animationFrame = requestAnimationFrame(animate);
+	}
+
+	function startAnimation() {
+		if (!reducedMotion && animationFrame === undefined) animationFrame = requestAnimationFrame(animate);
 	}
 
 	onMount(() => {
-		const onScroll = () => {
-			if (playing) playing = false;
-		};
 		const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 		const onMotionChange = () => {
 			reducedMotion = motionQuery.matches;
-			if (reducedMotion) playing = false;
+			if (reducedMotion) {
+				playing = false;
+				if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+				animationFrame = undefined;
+			} else {
+				startAnimation();
+			}
 		};
 		onMotionChange();
 		motionQuery.addEventListener('change', onMotionChange);
-		if (!reducedMotion) requestAnimationFrame(animate);
-		window.addEventListener('scroll', onScroll, { passive: true });
-		window.addEventListener('resize', onScroll);
+		startAnimation();
 		return () => {
-			window.removeEventListener('scroll', onScroll);
-			window.removeEventListener('resize', onScroll);
+			if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+			animationFrame = undefined;
 			motionQuery.removeEventListener('change', onMotionChange);
 		};
 	});
@@ -186,13 +253,37 @@
 				{/each}
 			</select></label>
 			<div class="playback-controls">
-				<button type="button" onclick={togglePlayback} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} timeline</button>
-				<button type="button" onclick={resetPlayback}>Reset</button>
+				<button type="button" onclick={() => dispatch({ type: 'togglePlayback' })} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} timeline</button>
+				<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: -1 })}>Previous</button>
+				<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: 1 })}>Next</button>
+				<button type="button" onclick={() => dispatch({ type: 'resetStory' })}>Reset</button>
+				<button type="button" onclick={() => dispatch({ type: 'setCameraView', view: cameraView === 'chase' ? 'overview' : 'chase' })} aria-pressed={cameraView === 'overview'}>{cameraView === 'chase' ? 'Overview view' : 'Chase view'}</button>
+				<button type="button" onclick={() => dispatch({ type: 'toggleCameraMode' })} aria-pressed={cameraModeEnabled}>Camera input: {cameraModeEnabled ? 'On' : 'Off'}</button>
 			</div>
 		</div>
-		<p id="story-mode-explanation" class="story-mode-description">{storyMetrics[metric].description} Values are normalized separately for each disruption: 100% is that event's baseline, not an industry-wide target. Scroll to move through time; playing the timeline pauses when you scroll.</p>
+		<p id="story-mode-explanation" class="story-mode-description">{storyMetrics[metric].description} Each event baseline equals 100%; scroll or use the controls to move through time.</p>
+		<details class="story-mode-details">
+			<summary>How to read this view</summary>
+			<p>Compare the aircraft's position with the event gates and baseline line. The normalized value shows the selected measure relative to the active event baseline; the raw readout preserves the recorded value.</p>
+		</details>
+		{#if cameraView === 'chase'}
+			<FlightChaseScene
+				progress={currentProgress}
+				timelineLength={timeline.length}
+				eventMarkers={eventMarkers}
+				normalizedSeries={normalizedSeries}
+				dateLabel={date(current.month)}
+				eventLabel={currentEvent.label}
+				metricLabel={storyMetrics[metric].label}
+				normalizedValue={current.normalized}
+				reducedMotion={reducedMotion}
+				planeMain={planePalette.main}
+				planeDepth={planePalette.depth}
+				planeGlow={planePalette.glow}
+			/>
+		{/if}
 		<label class="timeline-slider">Timeline position
-			<input type="range" min="0" max={timeline.length - 1} value={currentIndex} aria-label="Choose a month in the timeline" aria-valuetext={`${date(current.month)}: ${current.normalized === null ? 'no comparable data' : `${current.normalized.toFixed(1)}% of baseline`}`} oninput={(event) => seek(Number((event.currentTarget as HTMLInputElement).value))} />
+			<input type="range" min="0" max={timeline.length - 1} value={currentIndex} aria-label="Choose a month in the timeline" aria-valuetext={`${date(current.month)}: ${current.normalized === null ? 'no comparable data' : `${current.normalized.toFixed(1)}% of baseline`}`} oninput={(event) => dispatch({ type: 'scrubTo', progress: Number((event.currentTarget as HTMLInputElement).value) / Math.max(1, timeline.length - 1) })} />
 		</label>
 
 		<div bind:this={chartScroller} class="story-mode-chart-wrap">
@@ -244,8 +335,9 @@
 
 		<div class="story-mode-events" aria-label="Disruption chapters">
 			{#each eventMarkers as event}
-				<button type="button" onclick={() => { seek(event.index); goToEvent(event.id); }}>
+				<button type="button" class:inspected={inspectedEvent === event.id} onclick={() => dispatch({ type: 'inspectEvent', eventId: event.id })}>
 					<strong>{event.label}</strong><span>{date(event.anchor)} · {event.baselineLabel}</span><em>Open spatial chapter →</em>
+					<small>{event.shortClaim}</small>
 				</button>
 			{/each}
 		</div>
@@ -253,5 +345,7 @@
 </section>
 
 <style>
+	/* svelte-ignore css_unused_selector */
 	.story-mode-stage{height:300vh;position:relative}.story-mode-sticky{position:sticky;top:76px;min-height:calc(100vh - 76px);display:flex;flex-direction:column;justify-content:center;padding:38px 0 44px}.story-mode-heading{display:flex;justify-content:space-between;align-items:end;gap:24px}.story-mode-heading h3{font:clamp(30px,4vw,52px)/1.05 Georgia,serif;font-weight:400;letter-spacing:-1px;margin:12px 0}.story-mode-heading p:not(.eyebrow){max-width:700px;color:#5a6e70;line-height:1.7}.story-mode-readout{min-width:190px;border-top:2px solid #177b74;padding-top:10px;text-align:right}.story-mode-readout strong{display:block;font:28px Georgia,serif;font-weight:400}.story-mode-readout span,.story-mode-readout small{display:block;color:#627371;margin-top:5px}.story-mode-readout small{font-size:11px}.plane-palette{display:flex;align-items:center;justify-content:flex-end;gap:5px;color:#627371;font-size:10px;margin-top:6px}.plane-palette i{display:inline-block;width:9px;height:9px;border-radius:50%;border:1px solid rgba(23,62,76,.35)}.story-mode-controls{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:22px 0 5px}.story-mode-controls label{display:grid;gap:5px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371}.story-mode-controls select{min-width:190px;padding:9px 10px;border:1px solid #cbd6cd;background:#fff;color:#203f4b;font:14px Arial}.playback-controls{display:flex;gap:8px}.playback-controls button,.story-mode-events button{border:1px solid #b8c9be;background:#fff;color:#203f4b;padding:10px 12px;cursor:pointer}.playback-controls button:hover,.story-mode-events button:hover{border-color:#177b74;background:#e7eee5}.story-mode-description{font-size:12px;color:#71817e;margin:0 0 8px}.timeline-slider{display:grid;gap:4px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371;margin:0 0 8px}.timeline-slider input{width:100%;accent-color:#177b74}.playback-controls button:focus-visible,.story-mode-events button:focus-visible,.story-mode-controls select:focus-visible,.timeline-slider input:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}.story-mode-chart-wrap{min-width:0;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;background-image:linear-gradient(rgba(247,250,249,.72),rgba(247,250,249,.78)),url("/sky-wallpaper.jpg");background-size:130% 130%;background-position:0% 50%;border:1px solid #d5ddd3;padding:12px 12px 0;animation:sky-shift 28s linear infinite alternate}.story-mode-chart-wrap svg{display:block;width:auto;max-width:none;height:auto;overflow:visible}.story-mode-chart-wrap{scrollbar-color:#177b74 rgba(255,255,255,.25);scrollbar-width:thin}@keyframes sky-shift{from{background-position:0% 50%}to{background-position:100% 50%}}.grid{stroke:#173e4c;stroke-width:1;opacity:.14}.axis-tick{fill:#173e4c;font-weight:600}.baseline-platform{fill:#173e4c;opacity:.08}.baseline-shadow{stroke:#8ce4d2;stroke-width:10;opacity:.1;filter:url(#soft-glow)}.baseline{stroke:#8ce4d2;stroke-dasharray:5 5;stroke-width:1.5;opacity:.8}.story-line-shadow{fill:none;stroke:#173e4c;stroke-width:9;opacity:.18}.story-line-depth{fill:none;stroke:#0b6f77;stroke-width:7;opacity:.42}.story-line-glow{fill:none;stroke:#087e7a;stroke-width:9;opacity:.14;filter:url(#soft-glow)}.story-line{fill:none;stroke:url(#line-sheen);stroke-width:3.5;filter:url(#soft-glow)}.story-line-highlight{fill:none;stroke:#fff;stroke-width:1;opacity:.55}.event-wall{fill:url(#event-wall-gradient);stroke:#d49b5a;stroke-width:1;opacity:.8}.event-line{stroke:#f0c47a;stroke-dasharray:3 4;stroke-width:1.5}.event-label{font-size:12px;fill:#173e4c;font-weight:700}.axis-title{font-size:12px;fill:#173e4c;font-weight:600}.axis-date{fill:#173e4c;font-weight:600}.plane-aura{fill:var(--plane-glow);opacity:.3;filter:url(#plane-glow)}.plane-shadow{fill:#173e4c;opacity:.22;filter:url(#soft-glow)}.plane-depth{fill:var(--plane-depth);stroke:#173e4c;stroke-width:1}.contrail{stroke:#f0c47a;stroke-width:2;stroke-linecap:round;opacity:.65;stroke-dasharray:2 7}.plane{fill:var(--plane-main);stroke:#173e4c;stroke-width:1.2;filter:url(#plane-glow)}.plane-point{fill:var(--plane-glow);stroke:#fff;stroke-width:2}.story-mode-events{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.story-mode-events button{text-align:left;display:grid;gap:5px}.story-mode-events strong{font:18px Georgia,serif;font-weight:400}.story-mode-events span,.story-mode-events em{font-size:11px;color:#627371;font-style:normal;line-height:1.4}.story-mode-events em{color:#177b74}@media(max-width:700px){.story-mode-stage{height:250vh}.story-mode-sticky{padding:25px 0}.story-mode-heading{display:block}.story-mode-readout{text-align:left;margin-top:18px}.story-mode-controls{display:grid;grid-template-columns:1fr 1fr}.story-mode-controls select{min-width:0;width:100%}.playback-controls{grid-column:1/-1}.story-mode-chart-wrap{overflow-x:auto}.story-mode-chart-wrap svg{min-width:760px}.story-mode-events{grid-template-columns:1fr 1fr}.story-mode-events strong{font-size:15px}}@media(prefers-reduced-motion:reduce){.story-mode-chart-wrap{animation:none}.story-mode-stage{height:auto}.story-mode-sticky{position:relative}.story-mode-events button{scroll-behavior:auto}}
-</style>
+ 	.flight-scene{position:relative;overflow:hidden;margin:16px 0 10px;border:1px solid #b8cfc7;background:#d9edf0;box-shadow:0 12px 28px rgba(23,62,76,.12)}.flight-scene.disrupted{box-shadow:0 12px 28px rgba(166,93,58,.18)}.flight-scene svg{display:block;width:100%;height:auto}.flight-scene-hud{position:absolute;z-index:1;top:14px;left:16px;display:grid;gap:3px;color:#173e4c;text-shadow:0 1px rgba(255,255,255,.7)}.flight-scene-hud span{font-size:10px;letter-spacing:1.4px;font-weight:700}.flight-scene-hud strong{font:20px Georgia,serif;font-weight:400}.flight-scene-hud small{font-size:11px}.flight-scene-caption{position:absolute;right:16px;bottom:10px;max-width:280px;margin:0;color:#173e4c;font-size:10px;line-height:1.45;text-align:right;text-shadow:0 1px rgba(255,255,255,.7)}.scene-clouds{fill:#fff;opacity:.58;animation:cloud-drift 32s linear infinite alternate}.scene-buildings{fill:#557567;opacity:.78}.scene-plane-shadow{fill:#173e4c;opacity:.28;filter:url(#scene-glow)}.scene-plane-wing,.scene-plane-body,.scene-plane-tail{fill:var(--plane-main);stroke:#173e4c;stroke-width:1}.scene-plane-body{fill:var(--plane-depth)}.scene-plane-window{fill:var(--plane-glow);stroke:#fff;stroke-width:1}.scene-plane-aura{fill:var(--plane-glow);opacity:.2;filter:url(#scene-glow)}@keyframes cloud-drift{from{transform:translateX(-8px)}to{transform:translateX(16px)}}@media(prefers-reduced-motion:reduce){.scene-clouds{animation:none}}@media(max-width:700px){.flight-scene-hud{top:10px;left:10px}.flight-scene-hud strong{font-size:16px}.flight-scene-caption{right:10px;bottom:7px;max-width:220px;font-size:9px}}
+ </style>
