@@ -173,16 +173,30 @@
 	}
 
 	function normalizeAircraftModel(model: THREE.Group): void {
-		// These assets use their native X axis for fuselage length. Rotate that
-		// axis into the scene's forward -Z direction before measuring the model.
-		model.rotation.y = Math.PI / 2;
+		model.rotation.set(0, 0, 0);
 		model.updateMatrixWorld(true);
 
 		const initialBounds = new THREE.Box3().setFromObject(model);
 		const initialSize = initialBounds.getSize(new THREE.Vector3());
-		if (initialSize.z <= 0) return;
+		const dimensions = [initialSize.x, initialSize.y, initialSize.z];
+		const lengthAxis = dimensions.indexOf(Math.max(...dimensions));
 
-		model.scale.setScalar(aircraftTargetLength / initialSize.z);
+		if (lengthAxis === 0) model.rotation.y = Math.PI / 2;
+		if (lengthAxis === 1) model.rotation.x = -Math.PI / 2;
+		if (lengthAxis === 2) model.rotation.y = Math.PI;
+		model.updateMatrixWorld(true);
+
+		let orientedBounds = new THREE.Box3().setFromObject(model);
+		let orientedSize = orientedBounds.getSize(new THREE.Vector3());
+		if (orientedSize.x > orientedSize.z) {
+			model.rotation.y += Math.PI / 2;
+			model.updateMatrixWorld(true);
+			orientedBounds = new THREE.Box3().setFromObject(model);
+			orientedSize = orientedBounds.getSize(new THREE.Vector3());
+		}
+		if (orientedSize.z <= 0) return;
+
+		model.scale.setScalar(aircraftTargetLength / orientedSize.z);
 		model.updateMatrixWorld(true);
 
 		const bounds = new THREE.Box3().setFromObject(model);
@@ -191,7 +205,6 @@
 		model.position.z -= center.z;
 		model.position.y -= bounds.min.y - aircraftGroundOffset;
 	}
-
 	function makeRunway(z: number): THREE.Group {
 		const group = new THREE.Group();
 		const runway = new THREE.Mesh(new THREE.PlaneGeometry(18, 48), material('#1b3544', 0.95));
