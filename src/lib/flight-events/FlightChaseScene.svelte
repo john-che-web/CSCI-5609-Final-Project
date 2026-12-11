@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import * as THREE from 'three';
 	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+	import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	import { flightPhases } from './storyMode';
 
@@ -60,6 +61,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let distantCloudMaterials: THREE.MeshBasicMaterial[] = [];
 	let sunRayObjects: THREE.Group[] = [];
 	let birdObjects: THREE.Group[] = [];
+	let birdMixers: THREE.AnimationMixer[] = [];
 	let airportObjects: THREE.Object3D[] = [];
 	let parkedAircraftObjects: THREE.Group[] = [];
 	let runwayObjects: THREE.Object3D[] = [];
@@ -78,6 +80,10 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let displayedPlanePitch = 0;
 	let lastRenderTimestamp = 0;
 	const aircraftLoader = new GLTFLoader();
+	const birdLoader = new GLTFLoader();
+	const birdAssetPromises = new Map<string, Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] }>>();
+	let birdAssetLoadQueue = Promise.resolve();
+	const migratoryBirdAssets = ['/assets/birds/canada-goose.glb', '/assets/birds/greylag-goose.glb'];
 	const environmentTextureLoader = new THREE.TextureLoader();
 	const environmentHdrLoader = new RGBELoader();
 	const aircraftTargetLength = 5.4;
@@ -116,52 +122,6 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 	function material(value: string, roughness = 0.72): THREE.MeshStandardMaterial {
 		return new THREE.MeshStandardMaterial({ color: value, roughness, metalness: 0.08 });
-	}
-
-	function makeAircraft(scale = 1, parkedColor = planeMain, registerMaterials = scale === 1): THREE.Group {
-		const group = new THREE.Group();
-		const bodyMaterial = material(scale === 1 ? planeDepth : '#244b62', 0.42);
-		const wingMaterial = material(scale === 1 ? parkedColor : '#5b8c9b', 0.48);
-		const windowMaterial = new THREE.MeshStandardMaterial({ color: scale === 1 ? planeGlow : '#d9f2f3', emissive: scale === 1 ? planeGlow : '#8fc9df', emissiveIntensity: 0.5 });
-		if (registerMaterials) planeMaterials = [bodyMaterial, wingMaterial, windowMaterial];
-
-		const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 3.8, 20), bodyMaterial);
-		fuselage.rotation.x = Math.PI / 2;
-		fuselage.position.z = 0.15;
-		group.add(fuselage);
-
-		const nose = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.8, 20), bodyMaterial);
-		nose.rotation.x = -Math.PI / 2;
-		nose.position.z = -2.15;
-		group.add(nose);
-
-		const wings = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.16, 1.05), wingMaterial);
-		wings.position.set(0, -0.08, 0.25);
-		group.add(wings);
-
-		const tailplane = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.58), wingMaterial);
-		tailplane.position.set(0, 0.28, 1.55);
-		group.add(tailplane);
-
-		const stabilizer = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.35, 0.7), bodyMaterial);
-		stabilizer.position.set(0, 0.78, 1.48);
-		stabilizer.rotation.z = Math.PI / 18;
-		group.add(stabilizer);
-
-		const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.48), windowMaterial);
-		cockpit.position.set(0, 0.38, -0.98);
-		group.add(cockpit);
-
-		const engineGeometry = new THREE.CylinderGeometry(0.22, 0.26, 0.75, 16);
-		for (const x of [-1.1, 1.1]) {
-			const engine = new THREE.Mesh(engineGeometry, bodyMaterial);
-			engine.rotation.x = Math.PI / 2;
-			engine.position.set(x, -0.24, 0.35);
-			group.add(engine);
-		}
-
-		group.scale.setScalar(scale);
-		return group;
 	}
 
 	function makeEventLabel(label: string): THREE.Sprite {
@@ -329,6 +289,18 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			window.position.set(side * (11.8 + index * 3.2), 1.1, -2.52);
 			group.add(window);
 		}
+		const apronLineMaterial = new THREE.MeshStandardMaterial({ color: '#d9c987', roughness: 0.84, metalness: 0.01 });
+		for (let index = 0; index < 3; index += 1) {
+			const apronLine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 13), apronLineMaterial);
+			apronLine.position.set(side * (10.8 + index * 3.1), -1.005, 0);
+			group.add(apronLine);
+		}
+		for (const bridgeSide of [-1, 1]) {
+			const bridge = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.32, 0.48), material('#c8d7d2', 0.52));
+			bridge.position.set(side * (10.4 + bridgeSide * 1.1), 0.05, bridgeSide * 1.7);
+			bridge.rotation.y = bridgeSide * 0.12;
+			group.add(bridge);
+		}
 		const tower = new THREE.Mesh(new THREE.BoxGeometry(1.5, 6.2, 1.5), material('#7a9b9d'));
 		tower.position.set(side * 21, 2.1, 0.8);
 		group.add(tower);
@@ -372,23 +344,42 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			roofPod.position.set(width * 0.16, height - 0.46, depth * 0.06);
 			group.add(roofPod);
 		}
+		if (index % 4 === 1) {
+			const sideTower = new THREE.Mesh(new THREE.BoxGeometry(width * 0.28, height * 0.62, depth * 0.36), material('#547681', 0.52));
+			sideTower.position.set(-width * 0.28, height * 0.31 - 1, depth * 0.08);
+			group.add(sideTower);
+		}
+		if (index % 5 === 2) {
+			const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 6), material('#e1b969', 0.45));
+			antenna.position.set(width * 0.2, height + 0.45, 0);
+			group.add(antenna);
+		}
 		const side = index % 2 ? 1 : -1;
 		group.position.set(side * (10 + (index % 3) * 1.8), 0, -28 - index * 4.3);
 		return group;
 	}
 
 	function makeParkedAircraft(x: number, z: number, rotation = 0): THREE.Group {
-		const parked = makeAircraft(1, '#6f9ba6', false);
+		const parked = new THREE.Group();
 		parked.position.set(x, -0.55, z);
 		parked.rotation.y = rotation;
+		parked.visible = false;
 		return parked;
 	}
 
 	function loadParkedAircraftAssets(): void {
+		let assetQueue = Promise.resolve();
+		const assetPromises = new Map<string, Promise<THREE.Object3D>>();
 		parkedAircraftObjects.forEach((parked, index) => {
 			const asset = parkedAircraftAssets[index % parkedAircraftAssets.length];
-			aircraftLoader.load(asset, (gltf) => {
-				const model = gltf.scene;
+			let assetPromise = assetPromises.get(asset);
+			if (!assetPromise) {
+				assetPromise = assetQueue.then(() => aircraftLoader.loadAsync(asset).then((gltf) => gltf.scene));
+				assetPromises.set(asset, assetPromise);
+				assetQueue = assetPromise.then(() => undefined, () => undefined);
+			}
+			assetPromise.then((sourceScene) => {
+				const model = cloneSkeleton(sourceScene) as THREE.Group;
 				model.position.set(0, 0, 0);
 				normalizeAircraftModel(model);
 				model.traverse((child) => {
@@ -398,25 +389,74 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 				});
 				parked.clear();
 				parked.add(model);
+				parked.visible = true;
+			}).catch(() => {
+				parked.visible = false;
 			});
 		});
 	}
 
-	function makeBird(type: number): THREE.Group {
-		const group = new THREE.Group();
-		const birdMaterial = new THREE.MeshStandardMaterial({ color: type === 0 ? '#263c46' : type === 1 ? '#415b65' : '#647b80', roughness: 0.8 });
-		const wingSpan = type === 0 ? 0.9 : type === 1 ? 1.25 : 1.6;
-		const wingThickness = type === 2 ? 0.08 : 0.06;
-		for (const side of [-1, 1]) {
-			const wing = new THREE.Mesh(new THREE.BoxGeometry(wingSpan, wingThickness, type === 2 ? 0.18 : 0.14), birdMaterial);
-			wing.position.x = side * wingSpan * 0.36;
-			wing.rotation.z = side * (type === 0 ? 0.36 : type === 1 ? 0.2 : 0.48);
-			group.add(wing);
+	function normalizeBirdModel(model: THREE.Object3D): void {
+		const bounds = new THREE.Box3().setFromObject(model);
+		const size = bounds.getSize(new THREE.Vector3());
+		const center = bounds.getCenter(new THREE.Vector3());
+		const longestSide = Math.max(size.x, size.y, size.z) || 1;
+		model.scale.setScalar(1.8 / longestSide);
+		model.position.set(-center.x * model.scale.x, -center.y * model.scale.y, -center.z * model.scale.z);
+		model.rotation.y = Math.PI;
+	}
+
+	function setBirdOpacity(bird: THREE.Group, opacity: number): void {
+		const nextOpacity = Math.max(0, Math.min(1, opacity));
+		if (bird.userData.opacity === nextOpacity) return;
+		bird.userData.opacity = nextOpacity;
+		bird.visible = nextOpacity > 0.01;
+		for (const item of (bird.userData.materials as THREE.Material[] | undefined) ?? []) {
+			item.transparent = true;
+			item.opacity = nextOpacity;
+			item.depthWrite = nextOpacity > 0.92;
 		}
-		const body = new THREE.Mesh(new THREE.SphereGeometry(type === 2 ? 0.13 : 0.1, 8, 6), birdMaterial);
-		body.scale.set(1.3, 0.7, 1);
-		group.add(body);
-		return group;
+	}
+
+	function loadBirdAsset(bird: THREE.Group, asset: string): void {
+		let assetPromise = birdAssetPromises.get(asset);
+		if (!assetPromise) {
+			assetPromise = birdAssetLoadQueue.then(() => birdLoader.loadAsync(asset).then((gltf) => ({ scene: gltf.scene, animations: gltf.animations })));
+			birdAssetLoadQueue = assetPromise.then(() => undefined, () => undefined);
+			birdAssetPromises.set(asset, assetPromise);
+		}
+		assetPromise.then(({ scene: sourceScene, animations }) => {
+			const model = cloneSkeleton(sourceScene);
+			normalizeBirdModel(model);
+			const materials: THREE.Material[] = [];
+			model.traverse((child) => {
+				if (!(child instanceof THREE.Mesh)) return;
+				child.castShadow = false;
+				child.receiveShadow = false;
+				const childMaterials = Array.isArray(child.material) ? child.material : [child.material];
+				materials.push(...childMaterials);
+			});
+			bird.clear();
+			bird.add(model);
+			bird.userData.materials = materials;
+			bird.userData.opacity = undefined;
+			const mixer = new THREE.AnimationMixer(model);
+			const flightClip = animations.find((clip) => clip.name.toLowerCase() === 'fly') ?? animations.find((clip) => clip.name.toLowerCase() === 'glide');
+			if (flightClip) {
+				const action = mixer.clipAction(flightClip);
+				action.setLoop(THREE.LoopRepeat, Infinity);
+				action.play();
+			}
+			bird.userData.mixer = mixer;
+			birdMixers.push(mixer);
+			updateScene();
+		}).catch(() => {
+			bird.userData.assetFailed = true;
+		});
+	}
+
+	function makeBird(): THREE.Group {
+		return new THREE.Group();
 	}
 
 	function makeCloudDeck(): THREE.Group {
@@ -684,23 +724,28 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		sunRayObjects.push(sunRays);
 
 		const birdPlacements = [
-			{ type: 0, x: -5.8, y: 1.4, z: -18 },
-			{ type: 0, x: 4.6, y: 1.9, z: -25 },
-			{ type: 1, x: -7.5, y: 3.2, z: -34 },
-			{ type: 1, x: 6.8, y: 3.8, z: -42 },
-			{ type: 2, x: -4.2, y: 4.8, z: -52 },
-			{ type: 2, x: 5.5, y: 5.4, z: -63 }
+			{ type: 0, flock: 'left', x: -5.4, y: 4.0, z: -48, start: flightPhases.graphBegins + 0.06, end: flightPhases.graphBegins + 0.42 },
+			{ type: 0, flock: 'left', x: -6.6, y: 4.4, z: -52, start: flightPhases.graphBegins + 0.08, end: flightPhases.graphBegins + 0.46 },
+			{ type: 0, flock: 'left', x: -7.8, y: 4.8, z: -56, start: flightPhases.graphBegins + 0.1, end: flightPhases.graphBegins + 0.5 },
+			{ type: 1, flock: 'right', x: 5.2, y: 4.0, z: -52, start: flightPhases.graphBegins + 0.08, end: flightPhases.graphBegins + 0.46 },
+			{ type: 1, flock: 'right', x: 6.8, y: 4.4, z: -58, start: flightPhases.graphBegins + 0.12, end: flightPhases.graphBegins + 0.52 },
+			{ type: 1, flock: 'right', x: 8.4, y: 4.8, z: -64, start: flightPhases.graphBegins + 0.16, end: flightPhases.graphBegins + 0.58 }
 		];
 		for (const placement of birdPlacements) {
-			const bird = makeBird(placement.type);
+			const bird = makeBird();
+			bird.userData.asset = migratoryBirdAssets[placement.type === 1 ? 1 : 0];
 			bird.position.set(placement.x, placement.y, placement.z);
 			bird.userData.basePosition = bird.position.clone();
-			bird.userData.flightPhase = placement.type * 0.8 + placement.x;
+			bird.userData.flightPhase = (placement.flock === 'left' ? 0 : Math.PI) + placement.x * 0.04;
+			bird.userData.formationOffset = (placement.x - 6.8) * 0.12;
+			bird.userData.start = placement.start;
+			bird.userData.end = placement.end;
 			scene.add(bird);
 			birdObjects.push(bird);
 		}
 
-		plane = makeAircraft();
+		plane = new THREE.Group();
+		plane.visible = false;
 		plane.castShadow = true;
 		scene.add(plane);
 
@@ -710,8 +755,6 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			eventLabels.push(label);
 		}
 		createTrail();
-		loadParkedAircraftAssets();
-		loadEnvironmentAssets();
 	}
 
 	function loadAircraftAsset(url: string): void {
@@ -734,7 +777,10 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 				plane.clear();
 				planeMaterials = [];
 				plane.add(model);
+				plane.visible = true;
 				aircraftAssetLoaded = true;
+				loadParkedAircraftAssets();
+				window.setTimeout(() => loadEnvironmentAssets(), 1200);
 				updateScene();
 			},
 			undefined,
@@ -770,6 +816,17 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		const flightValues = smoothedFlightValues(sourceValues());
 		const planeY = flightAltitudeAt(progress, flightValues);
 		desiredPlaneY = planeY;
+		for (const bird of birdObjects) {
+			const start = Number(bird.userData.start ?? 0);
+			if (!bird.userData.assetRequested && progress >= start - 0.12) {
+				bird.userData.assetRequested = true;
+				loadBirdAsset(bird, String(bird.userData.asset ?? ''));
+			}
+		}
+		for (const bird of birdObjects) {
+			const formationOffset = Number(bird.userData.formationOffset ?? 0);
+			bird.userData.basePosition.y = Math.min(4.8, Math.max(2.2, planeY - 1.1 + formationOffset));
+		}
 
 		const pitchSample = 0.004;
 		const previousPhase = Math.max(0, progress - pitchSample);
@@ -793,23 +850,31 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 		const ascentBlend = smoothStep((progress - flightPhases.departureEnd) / (flightPhases.graphBegins - flightPhases.departureEnd));
 		const descentBlend = smoothStep((progress - flightPhases.graphEnds) / (flightPhases.descentEnd - flightPhases.graphEnds));
-		const cityRise = smoothStep(Math.min(1, ascentBlend / 0.34));
-		const cityFade = smoothStep(Math.max(0, (ascentBlend - 0.28) / 0.72));
-		const cityDescent = smoothStep(descentBlend);
+		const cityRise = smoothStep(Math.min(1, ascentBlend / 0.28));
+		const cityFade = smoothStep(Math.max(0, (ascentBlend - 0.52) / 0.48));
+		const cityDescent = smoothStep(Math.max(0, (descentBlend - 0.04) / 0.72));
 		const cityOpacity = flags.departure ? 0 : flags.ascent ? cityRise * (1 - cityFade) : flags.cruise ? 0 : flags.descent ? cityDescent : 0;
-		const runwayArrival = smoothStep(Math.max(0, (descentBlend - 0.72) / 0.28));
-		const runwayDeparture = 1 - smoothStep(Math.max(0, (ascentBlend - 0.78) / 0.22));
-		const airportOpacity = flags.departure ? 1 : flags.ascent ? runwayDeparture : flags.cruise ? 0 : flags.descent ? runwayArrival : 1;
-		const grassOpacity = flags.departure ? 1 : flags.ascent ? 1 - smoothStep(Math.max(0, (ascentBlend - 0.14) / 0.44)) : flags.cruise ? 0 : flags.descent ? smoothStep(Math.max(0, (descentBlend - 0.48) / 0.42)) : 1;
+		const runwayArrival = smoothStep(Math.max(0, (descentBlend - 0.58) / 0.42));
+		const runwayDeparture = 1 - smoothStep(Math.max(0, (ascentBlend - 0.72) / 0.28));
+		const airportDeparture = 1 - smoothStep(Math.max(0, (ascentBlend - 0.66) / 0.34));
+		const airportArrival = smoothStep(Math.max(0, (descentBlend - 0.08) / 0.62));
+		const airportOpacity = flags.departure ? 1 : flags.ascent ? airportDeparture : flags.cruise ? 0 : flags.descent ? airportArrival : 1;
+		const runwayOpacity = flags.departure ? 1 : flags.ascent ? runwayDeparture : flags.cruise ? 0 : flags.descent ? runwayArrival : 1;
+		const grassOpacity = flags.departure ? 1 : flags.ascent ? 1 - smoothStep(Math.max(0, (ascentBlend - 0.18) / 0.42)) : flags.cruise ? 0 : flags.descent ? smoothStep(Math.max(0, (descentBlend - 0.28) / 0.52)) : 1;
 		const cloudOpacity = flags.departure ? 0 : flags.ascent ? smoothStep(Math.max(0, (ascentBlend - 0.36) / 0.64)) : flags.cruise ? 1 : flags.descent ? 1 - smoothStep(Math.min(1, descentBlend / 0.68)) : 0;
 		const sunRayOpacity = flags.departure ? 0 : flags.ascent ? smoothStep(ascentBlend) * 0.72 : flags.cruise ? 0.82 : flags.descent ? 0.82 * (1 - smoothStep(descentBlend)) : 0;
-		const birdOpacity = flags.ascent ? smoothStep(ascentBlend) * (1 - smoothStep(Math.max(0, (ascentBlend - 0.82) / 0.18))) : 0;
+		const birdOpacity = flags.ascent || flags.cruise ? 1 : 0;
 		setObjectOpacity(buildingObjects, cityOpacity);
 		setObjectOpacity(airportObjects, airportOpacity);
-		setObjectOpacity(runwayObjects, airportOpacity);
+		setObjectOpacity(runwayObjects, runwayOpacity);
 		setObjectOpacity(cloudObjects, Math.max(cloudOpacity * 0.38, birdOpacity * 0.1));
 		setObjectOpacity(cloudDeckObjects, cloudOpacity * 0.72);
-		setObjectOpacity(birdObjects, birdOpacity);
+		for (const bird of birdObjects) {
+			const start = Number(bird.userData.start ?? 0);
+			const end = Number(bird.userData.end ?? 0);
+			const windowOpacity = smoothStep((progress - start) / 0.06) * (1 - smoothStep((progress - (end - 0.06)) / 0.06));
+			setBirdOpacity(bird, birdOpacity * windowOpacity);
+		}
 		setObjectOpacity(sunRayObjects, sunRayOpacity);
 		if (groundObject) setObjectOpacity([groundObject], grassOpacity);
 		const skyColor = new THREE.Color('#a9def5').lerp(new THREE.Color('#c4ecfa'), cloudOpacity * 0.35);
@@ -869,6 +934,9 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			camera.lookAt(desiredCameraLookAt);
 		}
 		if (!reducedMotion) {
+			for (const bird of birdObjects) {
+				if (bird.visible) (bird.userData.mixer as THREE.AnimationMixer | undefined)?.update(elapsed);
+			}
 			for (let index = 0; index < cloudObjects.length; index += 1) cloudObjects[index].position.x += Math.sin(timestamp / 4000 + index) * 0.0008;
 			for (const bird of birdObjects) {
 				const basePosition = bird.userData.basePosition as THREE.Vector3;
@@ -901,6 +969,8 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			mounted = false;
 			cancelAnimationFrame(frame);
 			resizeObserver?.disconnect();
+			for (const mixer of birdMixers) mixer.stopAllAction();
+			birdMixers = [];
 			renderer?.dispose();
 		};
 	});
@@ -918,7 +988,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		<span>{phaseLabel(progress)}</span>
 		<strong>{eventLabel}</strong>
 		<small class="flight-scene-state">{dataStateLabel(normalizedValue)}</small>
-		<small>{dateLabel} · {normalizedValue === null ? 'No comparable data' : `${normalizedValue.toFixed(1)}% of event baseline`} · {metricLabel}</small>
+		<small>{dateLabel} | {normalizedValue === null ? 'No comparable data' : normalizedValue.toFixed(1) + '% of event baseline'} | {metricLabel}</small>
 	</div>
 	{#if rendererError}
 		<div class="flight-scene-fallback" role="status">
