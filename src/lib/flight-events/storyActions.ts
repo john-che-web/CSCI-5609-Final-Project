@@ -6,6 +6,7 @@ export type StoryAction =
 	| { type: 'scrubTo'; progress: number }
 	| { type: 'inspectEvent'; eventId: string }
 	| { type: 'setCameraView'; view: StoryCameraView }
+	| { type: 'adjustPlaybackRate'; direction: -1 | 1 }
 	| { type: 'resetStory' }
 	| { type: 'toggleCameraMode' };
 
@@ -15,6 +16,7 @@ export interface StoryActionHandlers {
 	scrubTo: (progress: number) => void;
 	inspectEvent: (eventId: string) => void;
 	setCameraView: (view: StoryCameraView) => void;
+	adjustPlaybackRate: (direction: -1 | 1) => void;
 	resetStory: () => void;
 	toggleCameraMode: () => void;
 }
@@ -35,6 +37,9 @@ export function dispatchStoryAction(action: StoryAction, handlers: StoryActionHa
 			break;
 		case 'setCameraView':
 			handlers.setCameraView(action.view);
+			break;
+		case 'adjustPlaybackRate':
+			handlers.adjustPlaybackRate(action.direction);
 			break;
 		case 'resetStory':
 			handlers.resetStory();

@@ -174,6 +174,21 @@
 			mark.position.set(0, -1.01, -20 + index * 7.5);
 			group.add(mark);
 		}
+		const shoulderMaterial = material('#52656a', 0.92);
+		for (const x of [-10.2, 10.2]) {
+			const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 48), shoulderMaterial);
+			shoulder.rotation.x = -Math.PI / 2;
+			shoulder.position.set(x, -1.045, 0);
+			group.add(shoulder);
+		}
+		const lightMaterial = new THREE.MeshStandardMaterial({ color: '#f8df9b', emissive: '#f8df9b', emissiveIntensity: 0.8 });
+		for (let index = 0; index < 8; index += 1) {
+			for (const x of [-8.9, 8.9]) {
+				const light = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), lightMaterial);
+				light.position.set(x, -0.88, -21 + index * 6);
+				group.add(light);
+			}
+		}
 		group.position.z = z;
 		return group;
 	}
@@ -191,7 +206,43 @@
 			window.position.set(side * (11.8 + index * 3.2), 1.1, -2.52);
 			group.add(window);
 		}
+		const tower = new THREE.Mesh(new THREE.BoxGeometry(1.5, 6.2, 1.5), material('#7a9b9d'));
+		tower.position.set(side * 21, 2.1, 0.8);
+		group.add(tower);
+		const towerCabin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 2.2), material('#c9e1dc', 0.35));
+		towerCabin.position.set(side * 21, 5.35, 0.8);
+		group.add(towerCabin);
+		const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 8), material('#d49b5a', 0.55));
+		mast.position.set(side * 21, 7, 0.8);
+		group.add(mast);
 		group.position.z = z;
+		return group;
+	}
+
+	function makeCityBuilding(index: number): THREE.Group {
+		const group = new THREE.Group();
+		const width = 1.8 + (index % 3) * 0.9;
+		const depth = 2 + (index % 2) * 0.8;
+		const height = 2.8 + (index % 5) * 0.95;
+		const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material(index % 2 ? '#4d727b' : '#668b8d', 0.58));
+		body.position.y = height / 2 - 1;
+		group.add(body);
+		const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.18, 0.16, depth + 0.18), material(index % 3 ? '#d1a16c' : '#afc7c1', 0.55));
+		roof.position.y = height - 0.9;
+		group.add(roof);
+		const windowMaterial = new THREE.MeshStandardMaterial({ color: '#c3e7e4', emissive: '#76b9bd', emissiveIntensity: 0.28, roughness: 0.38 });
+		for (const side of [-1, 1]) {
+			for (let row = 0; row < Math.min(4, Math.floor(height)); row += 1) {
+				const window = new THREE.Mesh(new THREE.BoxGeometry(width * 0.58, 0.16, 0.035), windowMaterial);
+				window.position.set(0, -0.25 + row * 0.78, side * (depth / 2 + 0.02));
+				group.add(window);
+			}
+		}
+		const rooftop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.65, 8), material('#d49b5a', 0.42));
+		rooftop.position.y = height - 0.48;
+		group.add(rooftop);
+		const side = index % 2 ? 1 : -1;
+		group.position.set(side * (10 + (index % 3) * 1.8), 0, -28 - index * 4.3);
 		return group;
 	}
 
@@ -357,17 +408,7 @@
 		}
 
 		for (let index = 0; index < 18; index += 1) {
-			const width = 1.4 + (index % 3) * 0.7;
-			const height = 2.2 + (index % 5) * 0.9;
-			const building = new THREE.Group();
-			const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, 1.7 + (index % 2) * 0.7), material(index % 2 ? '#537868' : '#668b78'));
-			body.position.y = height / 2 - 1;
-			building.add(body);
-			const roof = new THREE.Mesh(new THREE.ConeGeometry(width * 0.72, 0.55, 4), material('#9b7654'));
-			roof.rotation.y = Math.PI / 4;
-			roof.position.y = height - 0.7;
-			building.add(roof);
-			building.position.set(index % 2 ? 10 + (index % 3) * 1.6 : -10 - (index % 3) * 1.6, 0, -28 - index * 4.3);
+			const building = makeCityBuilding(index);
 			scene.add(building);
 			buildingObjects.push(building);
 		}
