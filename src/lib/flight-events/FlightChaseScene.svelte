@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import * as THREE from 'three';
+	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 	import { flightPhases } from './storyMode';
 
 	type EventMarker = { index: number; label: string };
@@ -18,7 +19,8 @@
 		reducedMotion = false,
 		planeMain = '#d62828',
 		planeDepth = '#8b1e1e',
-		planeGlow = '#ffb3b3'
+		planeGlow = '#ffb3b3',
+		aircraftAsset = ''
 	}: {
 		progress?: number;
 		timelineLength?: number;
@@ -32,6 +34,7 @@
 		planeMain?: string;
 		planeDepth?: string;
 		planeGlow?: string;
+		aircraftAsset?: string;
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
@@ -45,6 +48,9 @@
 	let scene: THREE.Scene;
 	let plane: THREE.Group;
 	let planeMaterials: THREE.Material[] = [];
+	let aircraftAssetLoaded = false;
+	let aircraftLoadToken = 0;
+	let loadedAircraftAsset = '';
 	let eventLabels: THREE.Sprite[] = [];
 	let buildingObjects: THREE.Object3D[] = [];
 	let cloudObjects: THREE.Group[] = [];
@@ -58,7 +64,12 @@
 	let cameraInitialized = false;
 	let desiredPlaneY = 0.16;
 	let displayedPlaneY = 0.16;
+	let desiredPlanePitch = 0;
+	let displayedPlanePitch = 0;
 	let lastRenderTimestamp = 0;
+	const aircraftLoader = new GLTFLoader();
+	const aircraftTargetLength = 5.4;
+	const aircraftGroundOffset = -0.34;
 
 	const airborneHeight = 5.6;
 	const departureEndZ = -38;
@@ -134,7 +145,7 @@
 	function makeEventLabel(label: string): THREE.Sprite {
 		const labelTexture = makeLabelTexture(label);
 		const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthWrite: false, opacity: 0.92 }));
-		sprite.scale.set(4.8, 0.82, 1);
+		sprite.scale.set(3.8, 0.64, 1);
 		return sprite;
 	}
 
@@ -144,16 +155,39 @@
 		labelCanvas.height = 128;
 		const context = labelCanvas.getContext('2d');
 		if (context) {
-			context.fillStyle = 'rgba(255,248,225,.92)';
+			context.fillStyle = 'rgba(23,62,76,.86)';
 			context.roundRect(8, 8, 752, 112, 18);
 			context.fill();
-			context.fillStyle = '#173e4c';
-			context.font = 'bold 32px Arial';
+			context.strokeStyle = 'rgba(240,196,122,.8)';
+			context.lineWidth = 3;
+			context.stroke();
+			context.fillStyle = '#fff8df';
+			context.font = 'bold 28px Arial';
 			context.textAlign = 'center';
 			context.textBaseline = 'middle';
 			context.fillText(text, 384, 64, 720);
 		}
 		return new THREE.CanvasTexture(labelCanvas);
+	}
+
+	function normalizeAircraftModel(model: THREE.Group): void {
+		// These assets use their native X axis for fuselage length. Rotate that
+		// axis into the scene's forward -Z direction before measuring the model.
+		model.rotation.y = Math.PI / 2;
+		model.updateMatrixWorld(true);
+
+		const initialBounds = new THREE.Box3().setFromObject(model);
+		const initialSize = initialBounds.getSize(new THREE.Vector3());
+		if (initialSize.z <= 0) return;
+
+		model.scale.setScalar(aircraftTargetLength / initialSize.z);
+		model.updateMatrixWorld(true);
+
+		const bounds = new THREE.Box3().setFromObject(model);
+		const center = bounds.getCenter(new THREE.Vector3());
+		model.position.x -= center.x;
+		model.position.z -= center.z;
+		model.position.y -= bounds.min.y - aircraftGroundOffset;
 	}
 
 	function makeRunway(z: number): THREE.Group {
@@ -310,9 +344,9 @@
 		return clamped * clamped * (3 - 2 * clamped);
 	}
 
-	function interpolatedValue(values: Array<number | null>): number | null {
+	function interpolatedValueAt(values: Array<number | null>, phase: number): number | null {
 		if (!values.length) return normalizedValue;
-		const graphFraction = Math.max(0, Math.min(1, (progress - graphBeginsProgress) / (graphEndsProgress - graphBeginsProgress)));
+		const graphFraction = Math.max(0, Math.min(1, (phase - graphBeginsProgress) / (graphEndsProgress - graphBeginsProgress)));
 		const position = graphFraction * Math.max(0, values.length - 1);
 		const lowerIndex = Math.floor(position);
 		const upperIndex = Math.min(values.length - 1, lowerIndex + 1);
@@ -323,12 +357,33 @@
 		return lower + (upper - lower) * (position - lowerIndex);
 	}
 
+	function interpolatedValue(values: Array<number | null>): number | null {
+		return interpolatedValueAt(values, progress);
+	}
+
 	function interpolatedNormalizedValue(): number | null {
 		return interpolatedValue(sourceValues());
 	}
 
 	function interpolatedFlightValue(): number | null {
 		return interpolatedValue(smoothedFlightValues(sourceValues()));
+	}
+
+	function flightAltitudeAt(phase: number, flightValues: Array<number | null>): number {
+		const flags = phaseFlags(phase);
+		const firstCruiseAltitude = amplifiedFlightAltitude(flightValues[0] ?? normalizedValue);
+		const finalCruiseAltitude = amplifiedFlightAltitude(flightValues[flightValues.length - 1] ?? normalizedValue);
+		const cruiseAltitude = amplifiedFlightAltitude(interpolatedValueAt(flightValues, phase));
+		if (flags.ascent) {
+			const takeoffFraction = smoothStep((phase - flightPhases.departureEnd) / (flightPhases.graphBegins - flightPhases.departureEnd));
+			return 0.16 + (firstCruiseAltitude - 0.16) * takeoffFraction;
+		}
+		if (flags.cruise) return cruiseAltitude;
+		if (flags.descent) {
+			const descentFraction = smoothStep((phase - flightPhases.graphEnds) / (flightPhases.descentEnd - flightPhases.graphEnds));
+			return finalCruiseAltitude + (0.16 - finalCruiseAltitude) * descentFraction;
+		}
+		return 0.16;
 	}
 
 	function updateTrail(): void {
@@ -415,14 +470,20 @@
 
 		for (let index = 0; index < 13; index += 1) {
 			const cloud = new THREE.Group();
-			const cloudMaterial = new THREE.MeshStandardMaterial({ color: '#f5fbfa', roughness: 0.9, transparent: true, opacity: 0.82 });
-			for (let puff = 0; puff < 5; puff += 1) {
-				const sphere = new THREE.Mesh(new THREE.SphereGeometry(1.5 + (puff % 2) * 0.45, 16, 12), cloudMaterial);
-				sphere.position.set((puff - 2) * 1.3, (puff % 2) * 0.55, 0);
+			const cloudMaterial = new THREE.MeshStandardMaterial({ color: '#f3f9f8', roughness: 1, transparent: true, opacity: 0.74, depthWrite: false });
+			const cloudShadowMaterial = new THREE.MeshStandardMaterial({ color: '#b8d0d1', roughness: 1, transparent: true, opacity: 0.3, depthWrite: false });
+			const base = new THREE.Mesh(new THREE.SphereGeometry(2.3, 18, 10), cloudShadowMaterial);
+			base.scale.set(1.45, 0.3, 0.72);
+			base.position.y = -0.28;
+			cloud.add(base);
+			for (let puff = 0; puff < 4; puff += 1) {
+				const sphere = new THREE.Mesh(new THREE.SphereGeometry(1.3 + (puff % 2) * 0.42, 14, 10), cloudMaterial);
+				sphere.scale.set(1.15 - (puff % 3) * 0.08, 0.72 + (puff % 2) * 0.1, 0.78);
+				sphere.position.set((puff - 1.5) * 1.35, 0.05 + (puff % 2) * 0.48, (puff % 2 ? 0.18 : -0.1));
 				cloud.add(sphere);
 			}
-			cloud.position.set((index % 2 ? 1 : -1) * (8 + (index % 3) * 4), 4 + (index % 4) * 1.1, -24 - index * 7.5);
-			cloud.scale.setScalar(0.7 + (index % 3) * 0.18);
+			cloud.position.set((index % 2 ? 1 : -1) * (9 + (index % 3) * 4.5), 5.2 + (index % 4) * 0.9, -30 - index * 7.8);
+			cloud.scale.setScalar(0.58 + (index % 3) * 0.14);
 			scene.add(cloud);
 			cloudObjects.push(cloud);
 		}
@@ -437,6 +498,36 @@
 			eventLabels.push(label);
 		}
 		createTrail();
+	}
+
+	function loadAircraftAsset(url: string): void {
+		if (!plane || !url) return;
+		const token = ++aircraftLoadToken;
+		loadedAircraftAsset = url;
+		aircraftAssetLoaded = false;
+		aircraftLoader.load(
+			url,
+			(gltf) => {
+				if (token !== aircraftLoadToken || !plane) return;
+				const model = gltf.scene;
+				model.position.set(0, 0, 0);
+				normalizeAircraftModel(model);
+				model.traverse((child) => {
+					if (!(child instanceof THREE.Mesh)) return;
+					child.castShadow = true;
+					child.receiveShadow = true;
+				});
+				plane.clear();
+				planeMaterials = [];
+				plane.add(model);
+				aircraftAssetLoaded = true;
+				updateScene();
+			},
+			undefined,
+			() => {
+				if (token === aircraftLoadToken) aircraftAssetLoaded = false;
+			}
+		);
 	}
 
 	function resize(): void {
@@ -462,23 +553,21 @@
 	function updateScene(): void {
 		if (!mounted || rendererError || !renderer || !camera || !plane) return;
 		const flags = phaseFlags(progress);
-		const takeoffFraction = smoothStep((progress - flightPhases.departureEnd) / (flightPhases.graphBegins - flightPhases.departureEnd));
-		const descentFraction = smoothStep((progress - flightPhases.graphEnds) / (flightPhases.descentEnd - flightPhases.graphEnds));
 		const flightValues = smoothedFlightValues(sourceValues());
-		const firstGraphValue = flightValues[0] ?? normalizedValue;
-		const finalGraphValue = flightValues[flightValues.length - 1] ?? normalizedValue;
-		const firstCruiseAltitude = amplifiedFlightAltitude(firstGraphValue);
-		const finalCruiseAltitude = amplifiedFlightAltitude(finalGraphValue);
-		const cruiseAltitude = amplifiedFlightAltitude(interpolatedFlightValue());
-		let planeY = 0.16;
-		if (flags.ascent) planeY = 0.16 + (firstCruiseAltitude - 0.16) * takeoffFraction;
-		if (flags.cruise) planeY = cruiseAltitude;
-		if (flags.descent) planeY = finalCruiseAltitude + (0.16 - finalCruiseAltitude) * descentFraction;
+		const planeY = flightAltitudeAt(progress, flightValues);
 		desiredPlaneY = planeY;
+
+		const pitchSample = 0.004;
+		const previousPhase = Math.max(0, progress - pitchSample);
+		const nextPhase = Math.min(1, progress + pitchSample);
+		const previousZ = worldZ(previousPhase);
+		const nextZ = worldZ(nextPhase);
+		const forwardDistance = Math.max(0.001, previousZ - nextZ);
+		const slope = Math.atan2(flightAltitudeAt(nextPhase, flightValues) - flightAltitudeAt(previousPhase, flightValues), forwardDistance);
+		desiredPlanePitch = Math.max(-0.34, Math.min(0.34, slope * 1.15));
 
 		const planeZ = worldZ(progress);
 		plane.position.set(0, planeY, planeZ);
-		plane.rotation.x = flags.ascent ? -0.12 : flags.descent ? 0.1 : 0;
 		desiredCameraPosition.set(0, planeY + (flags.cruise ? 3.4 : 2.8), planeZ + 8.8);
 		desiredCameraLookAt.set(0, planeY + (flags.cruise ? 0.2 : -0.3), planeZ - 32);
 		if (!cameraInitialized) {
@@ -504,7 +593,9 @@
 		for (let index = 0; index < eventLabels.length; index += 1) {
 			const marker = sceneEventMarkers[index];
 			const label = eventLabels[index];
-			label.position.set(0, amplifiedFlightAltitude(interpolatedFlightValue()) + 1.5, worldZ(marker.phase));
+			const side = index % 2 === 0 ? -1 : 1;
+			const heightOffset = 1.1 + (index % 3) * 0.62;
+			label.position.set(side * (2.8 + (index % 2) * 0.5), amplifiedFlightAltitude(interpolatedFlightValue()) + heightOffset, worldZ(marker.phase));
 			label.visible = label.position.z < camera.position.z + 3 && label.position.z > camera.position.z - 100;
 		}
 		updateTrail();
@@ -542,7 +633,9 @@
 		lastRenderTimestamp = timestamp;
 		const altitudeBlend = reducedMotion ? 1 : 1 - Math.exp(-elapsed / 0.48);
 		displayedPlaneY += (desiredPlaneY - displayedPlaneY) * altitudeBlend;
+		displayedPlanePitch += (desiredPlanePitch - displayedPlanePitch) * altitudeBlend;
 		plane.position.y = displayedPlaneY;
+		plane.rotation.x = displayedPlanePitch;
 		desiredCameraPosition.y = displayedPlaneY + (phaseFlags(progress).cruise ? 3.4 : 2.8);
 		desiredCameraLookAt.y = displayedPlaneY + (phaseFlags(progress).cruise ? 0.2 : -0.3);
 		if (cameraInitialized) {
@@ -581,6 +674,7 @@
 
 	$effect(() => {
 		if (!mounted || rendererError || !renderer) return;
+		if (aircraftAsset && plane && aircraftAsset !== loadedAircraftAsset) loadAircraftAsset(aircraftAsset);
 		updateScene();
 		if (reducedMotion) render();
 	});

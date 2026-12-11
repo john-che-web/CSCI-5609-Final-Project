@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 
 	import FlightChaseScene from './FlightChaseScene.svelte';
+	import { aircraftAssets } from './aircraftAssets';
 	import {
 		buildStoryData,
 		getStoryTimeline,
@@ -304,6 +305,7 @@
 				planeMain={planePalette.main}
 				planeDepth={planePalette.depth}
 				planeGlow={planePalette.glow}
+				aircraftAsset={aircraftAssets[selection]}
 			/>
 		{/if}
 		<label class="timeline-slider">Timeline position
