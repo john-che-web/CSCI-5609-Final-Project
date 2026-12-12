@@ -48,34 +48,69 @@ export const storyMetrics: Record<StoryMetric, { label: string; unit: string; de
 	}
 };
 
+export const flightTiming = {
+	departureSeconds: 5,
+	ascentSeconds: 7,
+	graphSeconds: 90,
+	descentSeconds: 7,
+	arrivalSeconds: 5,
+	totalSeconds: 114
+} as const;
+
+export const flightPhases = {
+	departureEnd: flightTiming.departureSeconds / flightTiming.totalSeconds,
+	graphBegins: (flightTiming.departureSeconds + flightTiming.ascentSeconds) / flightTiming.totalSeconds,
+	graphEnds: (flightTiming.departureSeconds + flightTiming.ascentSeconds + flightTiming.graphSeconds) / flightTiming.totalSeconds,
+	descentEnd: (flightTiming.departureSeconds + flightTiming.ascentSeconds + flightTiming.graphSeconds + flightTiming.descentSeconds) / flightTiming.totalSeconds,
+	arrivalEnd: 1
+} as const;
+
+export function graphProgressFromFlightProgress(progress: number): number {
+	const clamped = Math.max(0, Math.min(1, progress));
+	return Math.max(0, Math.min(1, (clamped - flightPhases.graphBegins) / (flightPhases.graphEnds - flightPhases.graphBegins)));
+}
+
+export function flightProgressFromGraphProgress(progress: number): number {
+	const clamped = Math.max(0, Math.min(1, progress));
+	return flightPhases.graphBegins + clamped * (flightPhases.graphEnds - flightPhases.graphBegins);
+}
+
 export const storyEvents = [
 	{
 		id: 'september11',
+		sectionId: 'september11',
 		label: '9/11 attacks',
+		shortClaim: 'Grounding was national; reopening was uneven.',
 		anchor: '2001-09',
 		baselineMonths: ['2001-06', '2001-07', '2001-08'],
-		baselineLabel: 'Average of June–August 2001'
+		baselineLabel: 'Average of June-August 2001'
 	},
 	{
 		id: 'financial-crisis',
+		sectionId: 'financial',
 		label: 'Financial crisis',
+		shortClaim: 'Service contracted more gradually than it failed.',
 		anchor: '2008-09',
 		baselineMonths: Array.from({ length: 12 }, (_, index) => `2006-${String(index + 1).padStart(2, '0')}`),
 		baselineLabel: 'Full-year 2006 average'
 	},
 	{
 		id: 'covid',
+		sectionId: 'covid',
 		label: 'COVID-19',
+		shortClaim: 'The network collapsed everywhere, then returned unevenly.',
 		anchor: '2020-03',
 		baselineMonths: ['2019-12', '2020-01', '2020-02'],
-		baselineLabel: 'Average of December 2019–February 2020'
+		baselineLabel: 'Average of December 2019-February 2020'
 	},
 	{
 		id: 'crowdstrike',
+		sectionId: 'crowdstrike',
 		label: 'CrowdStrike outage',
+		shortClaim: 'One outage exposed different airport vulnerabilities.',
 		anchor: '2024-07',
 		baselineMonths: ['2024-04', '2024-05', '2024-06'],
-		baselineLabel: 'Average of April–June 2024'
+		baselineLabel: 'Average of April-June 2024'
 	}
 ] as const;
 
