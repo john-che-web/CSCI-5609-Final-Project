@@ -1,5 +1,6 @@
-<script lang="ts">
+﻿<script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import * as THREE from 'three';
 	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 	import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -93,9 +94,13 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	const birdLoader = new GLTFLoader();
 	const birdAssetPromises = new Map<string, Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] }>>();
 	let birdAssetLoadQueue = Promise.resolve();
-	const migratoryBirdAssets = ['/assets/birds/canada-goose.glb', '/assets/birds/greylag-goose.glb'];
+	const migratoryBirdAssets = [assetPath('/assets/birds/canada-goose.glb'), assetPath('/assets/birds/greylag-goose.glb')];
 	const environmentTextureLoader = new THREE.TextureLoader();
 	const environmentHdrLoader = new RGBELoader();
+	function assetPath(path: string): string {
+		return resolve(path as any);
+	}
+
 	const aircraftTargetLength = 5.4;
 	const aircraftGroundOffset = -0.34;
 	const runwaySurfaceY = -0.52;
@@ -105,12 +110,12 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	const pitchDeadband = THREE.MathUtils.degToRad(2.5);
 	const pitchGain = 1.35;
 	const parkedAircraftAssets = [
-		'/assets/aircraft/American.glb',
-		'/assets/aircraft/United.glb',
-		'/assets/aircraft/SouthWest.glb',
-		'/assets/aircraft/Delta.glb',
-		'/assets/aircraft/Alaska.glb',
-		'/assets/aircraft/United.glb'
+		assetPath('/assets/aircraft/American.glb'),
+		assetPath('/assets/aircraft/United.glb'),
+		assetPath('/assets/aircraft/SouthWest.glb'),
+		assetPath('/assets/aircraft/Delta.glb'),
+		assetPath('/assets/aircraft/Alaska.glb'),
+		assetPath('/assets/aircraft/United.glb')
 	];
 
 	const airborneHeight = 5.6;
@@ -209,9 +214,9 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	}
 
 	function applyPbrMaps(materials: THREE.MeshStandardMaterial[], prefix: string, repeatX: number, repeatY: number): void {
-		const diffuse = configureTiledTexture(environmentTextureLoader.load('/assets/environment/polyhaven/' + prefix + '_diff_2k.jpg'), repeatX, repeatY, true);
-		const normal = configureTiledTexture(environmentTextureLoader.load('/assets/environment/polyhaven/' + prefix + '_nor_gl_2k.jpg'), repeatX, repeatY);
-		const roughness = configureTiledTexture(environmentTextureLoader.load('/assets/environment/polyhaven/' + prefix + '_rough_2k.jpg'), repeatX, repeatY);
+		const diffuse = configureTiledTexture(environmentTextureLoader.load(assetPath('/assets/environment/polyhaven/' + prefix + '_diff_2k.jpg')), repeatX, repeatY, true);
+		const normal = configureTiledTexture(environmentTextureLoader.load(assetPath('/assets/environment/polyhaven/' + prefix + '_nor_gl_2k.jpg')), repeatX, repeatY);
+		const roughness = configureTiledTexture(environmentTextureLoader.load(assetPath('/assets/environment/polyhaven/' + prefix + '_rough_2k.jpg')), repeatX, repeatY);
 		for (const surfaceMaterial of materials) {
 			surfaceMaterial.map = diffuse;
 			surfaceMaterial.normalMap = normal;
@@ -223,7 +228,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	function loadEnvironmentAssets(): void {
 		applyPbrMaps(runwaySurfaceMaterials, 'asphalt_02', 2.5, 7);
 		applyPbrMaps(concreteSurfaceMaterials, 'concrete_floor_02', 4, 4);
-		const cloudTexture = environmentTextureLoader.load('/assets/environment/clouds/fx_cloudalpha09.png', (texture) => {
+		const cloudTexture = environmentTextureLoader.load(assetPath('/assets/environment/clouds/fx_cloudalpha09.png'), (texture) => {
 			texture.colorSpace = THREE.NoColorSpace;
 			texture.wrapS = THREE.RepeatWrapping;
 			texture.wrapT = THREE.RepeatWrapping;
@@ -233,7 +238,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			}
 		});
 		cloudTexture.colorSpace = THREE.NoColorSpace;
-		environmentHdrLoader.load('/assets/environment/polyhaven/cloud_layers_1k.hdr', (texture) => {
+		environmentHdrLoader.load(assetPath('/assets/environment/polyhaven/cloud_layers_1k.hdr'), (texture) => {
 			texture.mapping = THREE.EquirectangularReflectionMapping;
 			environmentTexture = texture;
 			texture.colorSpace = THREE.SRGBColorSpace;
@@ -633,7 +638,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		if (regionalAirportLoadStarted || regionalAirportsLoaded || !scene) return;
 		regionalAirportLoadStarted = true;
 		aircraftLoader.load(
-			'/assets/airport/airport-clean.glb',
+			assetPath('/assets/airport/airport-clean.glb'),
 			(gltf) => {
 				regionalAirportsLoaded = true;
 				proceduralAirportObjects.forEach((airport) => (airport.visible = false));
@@ -1000,7 +1005,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		const terrainDepth = 420;
 		const terrainCenterZ = -100;
 		const terrainTopY = -0.62;
-		const terrainTexture = environmentTextureLoader.load('/assets/terrain/02-mixed-grass-dirt.svg?v=2');
+		const terrainTexture = environmentTextureLoader.load(assetPath('/assets/terrain/02-mixed-grass-dirt.svg?v=2'));
 		terrainTexture.colorSpace = THREE.SRGBColorSpace;
 		terrainTexture.wrapS = THREE.ClampToEdgeWrapping;
 		terrainTexture.wrapT = THREE.ClampToEdgeWrapping;

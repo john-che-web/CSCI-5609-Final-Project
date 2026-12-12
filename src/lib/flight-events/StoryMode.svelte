@@ -306,7 +306,7 @@
 				planeMain={planePalette.main}
 				planeDepth={planePalette.depth}
 				planeGlow={planePalette.glow}
-				aircraftAsset={aircraftAssets[selection]}
+				aircraftAsset={resolve(aircraftAssets[selection] as any)}
 			/>
 		{/if}
 		<label class="timeline-slider">Timeline position
@@ -367,7 +367,7 @@
 						<strong>{event.label}</strong><span>{date(event.anchor)} · {event.baselineLabel}</span>
 						<small>{event.shortClaim}</small>
 					</button>
-					<a href={resolve(eventSpatialPaths[event.id])}>Open spatial evidence →</a>
+					<a href={resolve(eventSpatialPaths[event.id] as any)}>Open spatial evidence →</a>
 				</div>
 			{/each}
 		</div>
