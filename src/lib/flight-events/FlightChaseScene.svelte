@@ -809,7 +809,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		return group;
 	}
 
-	function makeSunRays(): THREE.Group {
+	function makeSunRays(rightSide = false): THREE.Group {
 		const group = new THREE.Group();
 		const rayCanvas = document.createElement('canvas');
 		rayCanvas.width = 256;
@@ -842,7 +842,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 				side: THREE.DoubleSide
 			});
 			const ray = new THREE.Mesh(new THREE.PlaneGeometry(7 + index * 1.5, 28 + index * 3), rayMaterial);
-			ray.position.set(-13 + index * 5.8, 10.5, -54 - index * 8);
+			ray.position.set(rightSide ? 13 + index * 5.8 : -13 + index * 5.8, 10.5, -54 - index * 8);
 			ray.rotation.z = rotation;
 			ray.renderOrder = -1;
 			group.add(ray);
@@ -1015,6 +1015,11 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		scene.add(cloudDeck);
 		cloudDeckObjects.push(cloudDeck);
 
+		const rightCloudDeck = makeCloudDeck();
+		rightCloudDeck.position.x = flightLaneX;
+		scene.add(rightCloudDeck);
+		cloudDeckObjects.push(rightCloudDeck);
+
 		for (const airportZ of [-7, -160]) {
 			const airportSide = airportZ > -50 ? 1 : -1;
 			for (let index = 0; index < 3; index += 1) {
@@ -1048,6 +1053,14 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		scene.add(sunRays);
 		sunRayObjects.push(sunRays);
 
+		const crowdStrikeMarker = eventMarkers.find((marker) => marker.label === 'CrowdStrike outage');
+		const april2024Index = Math.max(0, (crowdStrikeMarker?.index ?? 3) - 3);
+		const april2024Phase = graphBeginsProgress + (april2024Index / Math.max(1, timelineLength - 1)) * (graphEndsProgress - graphBeginsProgress);
+		const rightSunRays = makeSunRays(true);
+		rightSunRays.position.set(flightLaneX, 0, worldZ(april2024Phase) + 66);
+		scene.add(rightSunRays);
+		sunRayObjects.push(rightSunRays);
+
 		const birdPlacements = [
 			{ type: 0, flock: 'left', x: -5.4, y: 4.0, z: -48, start: flightPhases.graphBegins + 0.06, end: flightPhases.graphBegins + 0.42 },
 			{ type: 0, flock: 'left', x: -6.6, y: 4.4, z: -52, start: flightPhases.graphBegins + 0.08, end: flightPhases.graphBegins + 0.46 },
@@ -1059,7 +1072,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		for (const placement of birdPlacements) {
 			const bird = makeBird();
 			bird.userData.asset = migratoryBirdAssets[placement.type === 1 ? 1 : 0];
-			bird.position.set(placement.x, placement.y, placement.z);
+			bird.position.set(flightLaneX + placement.x, placement.y, placement.z);
 			bird.userData.basePosition = bird.position.clone();
 			bird.userData.flightPhase = (placement.flock === 'left' ? 0 : Math.PI) + placement.x * 0.04;
 			bird.userData.formationOffset = (placement.x - 6.8) * 0.12;
