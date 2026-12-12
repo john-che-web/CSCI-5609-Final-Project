@@ -566,13 +566,14 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		});
 	}
 
-	function addContinuousRunwayBase(z: number, x: number): void {
+	function addContinuousRunwayBase(z: number, x: number, length = 200): void {
 		const group = new THREE.Group();
 		group.position.set(x, 0, z);
+		const halfLength = length / 2;
 
 		const runwayMaterial = new THREE.MeshStandardMaterial({ color: '#4f5355', roughness: 0.97, metalness: 0.01 });
 		runwaySurfaceMaterials.push(runwayMaterial);
-		const runway = new THREE.Mesh(new THREE.PlaneGeometry(18, 200), runwayMaterial);
+		const runway = new THREE.Mesh(new THREE.PlaneGeometry(18, length), runwayMaterial);
 		runway.rotation.x = -Math.PI / 2;
 		runway.position.y = -0.54;
 		runway.receiveShadow = true;
@@ -581,7 +582,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		const shoulderMaterial = new THREE.MeshStandardMaterial({ color: '#85888a', roughness: 0.94, metalness: 0.01 });
 		concreteSurfaceMaterials.push(shoulderMaterial);
 		for (const shoulderX of [-10.2, 10.2]) {
-			const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 200), shoulderMaterial);
+			const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(1.5, length), shoulderMaterial);
 			shoulder.rotation.x = -Math.PI / 2;
 			shoulder.position.set(shoulderX, -0.535, 0);
 			shoulder.receiveShadow = true;
@@ -590,16 +591,17 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 		const markingMaterial = new THREE.MeshStandardMaterial({ color: '#eee9d4', roughness: 0.82, metalness: 0.01 });
 		for (const edgeX of [-8.35, 8.35]) {
-			const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 200), markingMaterial);
+			const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, length), markingMaterial);
 			edgeLine.position.set(edgeX, -0.495, 0);
 			group.add(edgeLine);
 		}
-		for (let index = 0; index < 15; index += 1) {
+		const centerMarkCount = Math.max(1, Math.ceil((length - 24) / 12.5));
+		for (let index = 0; index < centerMarkCount; index += 1) {
 			const centerMark = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 5.2), markingMaterial);
-			centerMark.position.set(0, -0.492, -88 + index * 12.5);
+			centerMark.position.set(0, -0.492, -halfLength + 12 + index * 12.5);
 			group.add(centerMark);
 		}
-		for (const thresholdZ of [-92, 92]) {
+		for (const thresholdZ of [-halfLength + 8, halfLength - 8]) {
 			for (let index = 0; index < 6; index += 1) {
 				const thresholdMark = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.04, 0.5), markingMaterial);
 				thresholdMark.position.set(-6.2 + index * 2.48, -0.492, thresholdZ);
@@ -609,16 +611,17 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 		const lightMaterial = new THREE.MeshStandardMaterial({ color: '#f8df9b', emissive: '#f8df9b', emissiveIntensity: 0.85 });
 		const centerLightMaterial = new THREE.MeshStandardMaterial({ color: '#f5f5e8', emissive: '#fffde2', emissiveIntensity: 0.7 });
-		for (let index = 0; index < 20; index += 1) {
+		const lightCount = Math.max(1, Math.floor(length / 10));
+		for (let index = 0; index < lightCount; index += 1) {
 			for (const lightX of [-8.85, 8.85]) {
 				const edgeLight = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), lightMaterial);
-				edgeLight.position.set(lightX, -0.39, -95 + index * 10);
+				edgeLight.position.set(lightX, -0.39, -halfLength + 5 + index * 10);
 				group.add(edgeLight);
 			}
 		}
-		for (let index = 0; index < 20; index += 1) {
+		for (let index = 0; index < lightCount; index += 1) {
 			const centerLight = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), centerLightMaterial);
-			centerLight.position.set(0, -0.39, -95 + index * 10);
+			centerLight.position.set(0, -0.39, -halfLength + 5 + index * 10);
 			group.add(centerLight);
 		}
 
@@ -635,8 +638,11 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 				proceduralAirportObjects.forEach((airport) => (airport.visible = false));
 				for (const runway of runwayObjects) runway.visible = false;
 				for (const runwayZ of [-18, -153]) {
-					addContinuousRunwayBase(runwayZ, 12);
-					addContinuousRunwayBase(runwayZ, 36);
+					const isArrivalRunway = runwayZ === -153;
+					const runwayCenterZ = isArrivalRunway ? -139.5 : runwayZ;
+					const runwayLength = isArrivalRunway ? 173 : 200;
+					addContinuousRunwayBase(runwayCenterZ, 12, runwayLength);
+					addContinuousRunwayBase(runwayCenterZ, 36, runwayLength);
 				}
 
 				const prepareAirport = (showRunway: boolean): THREE.Group => {
@@ -668,7 +674,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 				};
 
 				const addArrivalAirport = (mirrored = false): void => {
-					const airport = prepareAirport(false);
+					const airport = prepareAirport(true);
 					airport.rotation.y += Math.PI / 2;
 					airport.position.z += -153 - 70;
 					if (mirrored) {
