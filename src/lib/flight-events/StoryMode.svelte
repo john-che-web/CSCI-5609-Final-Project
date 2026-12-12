@@ -1,5 +1,6 @@
 ﻿<script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 
 	import FlightChaseScene from './FlightChaseScene.svelte';
 	import { aircraftAssets } from './aircraftAssets';
@@ -366,7 +367,7 @@
 						<strong>{event.label}</strong><span>{date(event.anchor)} · {event.baselineLabel}</span>
 						<small>{event.shortClaim}</small>
 					</button>
-					<a href={eventSpatialPaths[event.id]}>Open spatial evidence →</a>
+					<a href={resolve(eventSpatialPaths[event.id])}>Open spatial evidence →</a>
 				</div>
 			{/each}
 		</div>
