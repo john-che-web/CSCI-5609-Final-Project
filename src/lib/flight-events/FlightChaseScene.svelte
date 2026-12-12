@@ -100,6 +100,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	const aircraftGroundOffset = -0.34;
 	const runwaySurfaceY = -0.52;
 	const runwayPlaneY = runwaySurfaceY - aircraftGroundOffset + 0.45;
+	const groundSurfaceY = -1.08;
 	const flightLaneX = 36;
 	const pitchDeadband = THREE.MathUtils.degToRad(2.5);
 	const pitchGain = 1.35;
@@ -1191,11 +1192,13 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		const baseElevation = Math.asin(THREE.MathUtils.clamp(offset.y / Math.max(0.001, offset.length()), -1, 1));
 		const elevation = THREE.MathUtils.clamp(baseElevation + cameraOrbitPitch, -1.35, 1.35);
 		const horizontalRadius = Math.cos(elevation) * radius;
-		return desiredCameraLookAt.clone().add(new THREE.Vector3(
+		const orbitPosition = desiredCameraLookAt.clone().add(new THREE.Vector3(
 			Math.sin(baseAzimuth + cameraOrbitYaw) * horizontalRadius,
 			Math.sin(elevation) * radius,
 			Math.cos(baseAzimuth + cameraOrbitYaw) * horizontalRadius
 		));
+		orbitPosition.y = Math.max(groundSurfaceY + 0.15, orbitPosition.y);
+		return orbitPosition;
 	}
 
 	function updateScene(): void {
