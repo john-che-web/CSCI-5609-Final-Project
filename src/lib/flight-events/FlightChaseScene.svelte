@@ -71,7 +71,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let runwaySurfaceMaterials: THREE.MeshStandardMaterial[] = [];
 	let concreteSurfaceMaterials: THREE.MeshStandardMaterial[] = [];
 	let environmentTexture: THREE.Texture | undefined;
-	let groundObject: THREE.Mesh;
+	let groundObject: THREE.Object3D;
 	let trailLine: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
 	let trajectoryLine: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
 	const desiredCameraPosition = new THREE.Vector3();
@@ -994,6 +994,41 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		}
 	}
 
+	function makeTerrain(): THREE.Group {
+		const group = new THREE.Group();
+		const terrainWidth = 320;
+		const terrainDepth = 420;
+		const terrainCenterZ = -100;
+		const terrainTopY = -0.62;
+		const terrainTexture = environmentTextureLoader.load('/assets/terrain/02-mixed-grass-dirt.svg');
+		terrainTexture.colorSpace = THREE.SRGBColorSpace;
+		terrainTexture.wrapS = THREE.ClampToEdgeWrapping;
+		terrainTexture.wrapT = THREE.ClampToEdgeWrapping;
+		terrainTexture.needsUpdate = true;
+
+		const terrainSideMaterial = new THREE.MeshStandardMaterial({ color: '#6b593d', roughness: 1, metalness: 0 });
+		const terrainTopMaterial = new THREE.MeshStandardMaterial({
+			map: terrainTexture,
+			color: '#ffffff',
+			roughness: 0.98,
+			metalness: 0
+		});
+		const terrainBlock = new THREE.Mesh(
+			new THREE.BoxGeometry(terrainWidth, 2.6, terrainDepth),
+			[terrainSideMaterial, terrainSideMaterial, terrainSideMaterial, terrainSideMaterial, terrainSideMaterial, terrainSideMaterial]
+		);
+		terrainBlock.position.set(0, terrainTopY - 1.34, terrainCenterZ);
+		terrainBlock.receiveShadow = true;
+		group.add(terrainBlock);
+
+		const terrainSurface = new THREE.Mesh(new THREE.PlaneGeometry(terrainWidth, terrainDepth), terrainTopMaterial);
+		terrainSurface.rotation.x = -Math.PI / 2;
+		terrainSurface.position.set(0, terrainTopY, terrainCenterZ);
+		terrainSurface.receiveShadow = true;
+		group.add(terrainSurface);
+		return group;
+	}
+
 	function createWorld(): void {
 		scene = new THREE.Scene();
 		scene.background = color('#a9def5');
@@ -1006,10 +1041,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		sun.castShadow = true;
 		scene.add(sun);
 
-		groundObject = new THREE.Mesh(new THREE.PlaneGeometry(90, 230), material('#719779'));
-		groundObject.rotation.x = -Math.PI / 2;
-		groundObject.position.set(0, -1.08, -87);
-		groundObject.receiveShadow = true;
+		groundObject = makeTerrain();
 		scene.add(groundObject);
 
 		const cloudDeck = makeCloudDeck();

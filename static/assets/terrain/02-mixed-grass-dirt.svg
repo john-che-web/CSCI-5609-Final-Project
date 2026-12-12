@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+  <filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".012" numOctaves="5" seed="24"/><feColorMatrix values=".35 0 0 0 .14 .3 0 0 0 .18 .16 0 0 0 .08 0 0 0 .44 0"/></filter>
+  <filter id="blur"><feGaussianBlur stdDeviation="22"/></filter>
+  <radialGradient id="dirt"><stop stop-color="#9b8253" stop-opacity=".75"/><stop offset="1" stop-color="#9b8253" stop-opacity="0"/></radialGradient>
+  <linearGradient id="grass" y2="1"><stop stop-color="#73934f"/><stop offset="1" stop-color="#496c3e"/></linearGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#grass)"/>
+<rect width="1024" height="1024" filter="url(#noise)" opacity=".62"/>
+<g filter="url(#blur)">
+  <ellipse cx="155" cy="230" rx="180" ry="92" fill="url(#dirt)"/><ellipse cx="820" cy="180" rx="190" ry="110" fill="url(#dirt)"/>
+  <ellipse cx="520" cy="590" rx="260" ry="115" fill="url(#dirt)"/><ellipse cx="210" cy="870" rx="150" ry="80" fill="url(#dirt)"/>
+</g>
+<g fill="none" stroke="#b3a06b" stroke-width="8" opacity=".2"><path d="M-40 420C240 300 430 520 1080 370"/><path d="M-20 450C250 330 480 550 1060 400"/><path d="M-20 480C280 360 520 580 1060 430"/></g>
+</svg>
