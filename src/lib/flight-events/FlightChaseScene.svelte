@@ -1000,7 +1000,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		const terrainDepth = 420;
 		const terrainCenterZ = -100;
 		const terrainTopY = -0.62;
-		const terrainTexture = environmentTextureLoader.load('/assets/terrain/02-mixed-grass-dirt.svg');
+		const terrainTexture = environmentTextureLoader.load('/assets/terrain/02-mixed-grass-dirt.svg?v=2');
 		terrainTexture.colorSpace = THREE.SRGBColorSpace;
 		terrainTexture.wrapS = THREE.ClampToEdgeWrapping;
 		terrainTexture.wrapT = THREE.ClampToEdgeWrapping;
