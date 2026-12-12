@@ -637,33 +637,52 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 				for (const runwayZ of [-18, -153]) {
 					addContinuousRunwayBase(runwayZ, 12);
 					addContinuousRunwayBase(runwayZ, 36);
-					const addAirport = (mirrored: boolean, showRunway: boolean): void => {
-						const airport = cloneSkeleton(gltf.scene) as THREE.Group;
-						fitAirportModel(airport);
-						airport.rotation.y += Math.PI / 2;
-						airport.position.z += runwayZ + (runwayZ === -153 ? -70 : 0);
-						if (mirrored) {
-							airport.scale.x *= -1;
-							airport.position.x += 70;
-						}
-						airport.traverse((child) => {
-							if (!(child instanceof THREE.Mesh)) return;
-							const sourceMaterials = Array.isArray(child.material) ? child.material : [child.material];
-							const hidePurpleStaticAircraft = sourceMaterials.some((item) => item.name === 'Gray_Glass_1');
-							const airportMaterials = sourceMaterials.map((source) => {
-								const next = source.clone();
-								return next;
-							});
-							child.material = Array.isArray(child.material) ? airportMaterials : airportMaterials[0];
-							if (hidePurpleStaticAircraft || (!showRunway && airportMaterials.some((item) => item.name.startsWith('Asphalt')))) child.visible = false;
-							child.castShadow = false;
-							child.receiveShadow = true;
-						});
-						scene.add(airport);
-						airportObjects.push(airport);
-					};
-					addAirport(false, false);
 				}
+
+				const prepareAirport = (showRunway: boolean): THREE.Group => {
+					const airport = cloneSkeleton(gltf.scene) as THREE.Group;
+					fitAirportModel(airport);
+					airport.traverse((child) => {
+						if (!(child instanceof THREE.Mesh)) return;
+						const sourceMaterials = Array.isArray(child.material) ? child.material : [child.material];
+						const hidePurpleStaticAircraft = sourceMaterials.some((item) => item.name === 'Gray_Glass_1');
+						const airportMaterials = sourceMaterials.map((source) => source.clone());
+						child.material = Array.isArray(child.material) ? airportMaterials : airportMaterials[0];
+						if (hidePurpleStaticAircraft || (!showRunway && airportMaterials.some((item) => item.name.startsWith('Asphalt')))) child.visible = false;
+						child.castShadow = false;
+						child.receiveShadow = true;
+					});
+					return airport;
+				};
+
+				const registerAirport = (airport: THREE.Group): void => {
+					scene.add(airport);
+					airportObjects.push(airport);
+				};
+
+				const addDepartureAirport = (): void => {
+					const airport = prepareAirport(false);
+					airport.rotation.y += Math.PI / 2;
+					airport.position.z += -18;
+					registerAirport(airport);
+				};
+
+				const addArrivalAirport = (mirrored = false): void => {
+					const airport = prepareAirport(false);
+					airport.rotation.y += Math.PI / 2;
+					airport.position.z += -153 - 70;
+					if (mirrored) {
+						airport.rotation.y += Math.PI;
+						airport.rotation.y += Math.PI / 2;
+						airport.position.y += 0.05;
+						airport.position.x += 48;
+					}
+					registerAirport(airport);
+				};
+
+				addDepartureAirport();
+				addArrivalAirport();
+				addArrivalAirport(true);
 				updateScene();
 			},
 			undefined,
