@@ -641,7 +641,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 						const airport = cloneSkeleton(gltf.scene) as THREE.Group;
 						fitAirportModel(airport);
 						airport.rotation.y += Math.PI / 2;
-						airport.position.z += runwayZ;
+						airport.position.z += runwayZ + (runwayZ === -153 ? -70 : 0);
 						if (mirrored) {
 							airport.scale.x *= -1;
 							airport.position.x += 70;
