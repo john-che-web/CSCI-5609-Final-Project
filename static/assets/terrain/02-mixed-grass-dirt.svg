@@ -22,7 +22,19 @@
   <ellipse cx="820" cy="760" rx="190" ry="92" fill="url(#dirt)" transform="rotate(-20 820 760)"/>
   <ellipse cx="110" cy="850" rx="150" ry="72" fill="url(#dirtDark)" transform="rotate(12 110 850)"/>
   <ellipse cx="410" cy="900" rx="205" ry="94" fill="url(#dirt)" transform="rotate(16 410 900)"/>
-  <ellipse cx="720" cy="960" rx="118" ry="58" fill="url(#dirtDark)" transform="rotate(-15 720 960)"/>
-</g>
+  <ellipse cx="720" cy="960" rx="118" ry="58" fill="url(#dirtDark)" transform="rotate(-15 720 960)"/>`n  <ellipse cx="70" cy="285" rx="58" ry="30" fill="url(#dirtDark)" transform="rotate(24 70 285)"/>
+  <ellipse cx="245" cy="175" rx="72" ry="34" fill="url(#dirt)" transform="rotate(-34 245 175)"/>
+  <ellipse cx="555" cy="150" rx="62" ry="32" fill="url(#dirtDark)" transform="rotate(18 555 150)"/>
+  <ellipse cx="875" cy="235" rx="65" ry="35" fill="url(#dirt)" transform="rotate(-24 875 235)"/>
+  <ellipse cx="365" cy="455" rx="88" ry="38" fill="url(#dirt)" transform="rotate(12 365 455)"/>
+  <ellipse cx="570" cy="385" rx="54" ry="29" fill="url(#dirtDark)" transform="rotate(-26 570 385)"/>
+  <ellipse cx="80" cy="540" rx="72" ry="34" fill="url(#dirt)" transform="rotate(-18 80 540)"/>
+  <ellipse cx="455" cy="535" rx="82" ry="36" fill="url(#dirtDark)" transform="rotate(28 455 535)"/>
+  <ellipse cx="760" cy="560" rx="70" ry="32" fill="url(#dirt)" transform="rotate(-12 760 560)"/>
+  <ellipse cx="180" cy="730" rx="92" ry="40" fill="url(#dirt)" transform="rotate(22 180 730)"/>
+  <ellipse cx="610" cy="750" rx="64" ry="30" fill="url(#dirtDark)" transform="rotate(-30 610 750)"/>
+  <ellipse cx="950" cy="850" rx="76" ry="38" fill="url(#dirt)" transform="rotate(16 950 850)"/>
+  <ellipse cx="300" cy="990" rx="70" ry="32" fill="url(#dirtDark)" transform="rotate(-20 300 990)"/>
+  <ellipse cx="560" cy="875" rx="94" ry="40" fill="url(#dirt)" transform="rotate(10 560 875)"/>`n</g>
 <g fill="none" stroke="#b3a06b" stroke-width="8" opacity=".2"><path d="M-40 420C240 300 430 520 1080 370"/><path d="M-20 450C250 330 480 550 1060 400"/><path d="M-20 480C280 360 520 580 1060 430"/></g>
 </svg>
