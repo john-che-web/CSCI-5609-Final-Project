@@ -1,8 +1,9 @@
-﻿<script lang="ts">
+<script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 
 	import FlightChaseScene from './FlightChaseScene.svelte';
+	import GestureInput from './GestureInput.svelte';
 	import { aircraftAssets } from './aircraftAssets';
 	import {
 		buildStoryData,
@@ -22,7 +23,6 @@
 		dispatchStoryAction,
 		type StoryAction,
 		type StoryActionHandlers,
-		type StoryCameraView
 	} from './storyActions';
 
 	let section: HTMLElement;
@@ -34,8 +34,11 @@
 	let selection = $state<StorySelection>('AA');
 	let metric = $state<StoryMetric>('recovery');
 	let playbackRate = $state(1);
-	let cameraView = $state<StoryCameraView>('chase');
 	let cameraModeEnabled = $state(false);
+	let gestureOrbitX = $state(0);
+	let gestureOrbitY = $state(0);
+	let gestureZoomDelta = $state(0);
+	let gestureTooltipRequest = $state(0);
 	let threeDPanePercent = $state(60);
 	let visualizationExpanded = $state(false);
 	let cameraResetRequest = $state(0);
@@ -142,15 +145,26 @@
 		goToEvent(event.sectionId);
 	}
 
-	function setCameraView(view: StoryCameraView) {
-		cameraView = view;
-	}
-
 	function adjustPlaybackRate(direction: -1 | 1) {
 		playbackRate = Math.max(0.125, Math.min(8, playbackRate * (direction === 1 ? 2 : 0.5)));
 	}
 
-	function toggleCameraMode() {
+		function handleGesture(event: { name: string; x?: number; y?: number; delta?: number }): void {
+		switch (event.name) {
+			case 'tapPlane': togglePlayback(); break;
+			case 'orbit': gestureOrbitX += event.x ?? 0; gestureOrbitY += event.y ?? 0; break;
+			case 'zoom': gestureZoomDelta += event.delta ?? 0; break;
+			case 'speedSlower': adjustPlaybackRate(-1); break;
+			case 'speedFaster': adjustPlaybackRate(1); break;
+			case 'scrub': scrubTo(currentProgress + (event.delta ?? 0) * 0.8); break;
+			case 'tooltip': gestureTooltipRequest += 1; break;
+			case 'rearView': resetSceneCamera(); break;
+			case 'expand': if (!visualizationExpanded) setVisualizationExpanded(true); break;
+			case 'collapse': if (visualizationExpanded) setVisualizationExpanded(false); break;
+			case 'resetTimeline': resetStory(); break;
+		}
+	}
+function toggleCameraMode() {
 		cameraModeEnabled = !cameraModeEnabled;
 	}
 
@@ -219,8 +233,6 @@
 		selection = 'AA';
 		metric = 'recovery';
 		playbackRate = 1;
-		cameraView = 'chase';
-		cameraModeEnabled = false;
 		inspectedEvent = null;
 		lastFrame = 0;
 		if (chartScroller) chartScroller.scrollLeft = 0;
@@ -231,7 +243,6 @@
 		stepStory,
 		scrubTo,
 		inspectEvent,
-		setCameraView,
 		adjustPlaybackRate,
 		resetStory,
 		toggleCameraMode
@@ -342,8 +353,22 @@
 
 		<p id="story-mode-explanation" class="story-mode-description">{storyMetrics[metric].description} Each event baseline equals 100%; scroll or use the controls to move through time.</p>
 		<details class="story-mode-details">
-			<summary>How to read this view</summary>
+			<summary>About view</summary>
 			<p>Story Mode synchronizes the aircraft's position in the 3D scene with the selected measure and time point in the 2D timeline; the aircraft represents movement through the timeline, not a literal airport-to-airport route. The normalized value expresses the selected measure as a percentage of the relevant event baseline, where 100% is baseline, while the raw value shows the recorded count or rate behind that percentage.</p>
+			<p>When Gesture input is enabled:</p>
+			<ul class="gesture-description">
+				<li><strong>Index tap:</strong> play/pause</li>
+				<li><strong>Index drag:</strong> camera orbit</li>
+				<li><strong>Thumb/index pinch:</strong> zoom</li>
+				<li><strong>Two-finger movement:</strong> timeline scrubbing</li>
+				<li><strong>Two-finger tap:</strong> tooltip review</li>
+				<li><strong>Double tap with index finger on the left/right side:</strong> slower/faster playback</li>
+				<li><strong>Three-finger tap:</strong> rear-view camera reset</li>
+				<li><strong>Open palm:</strong> expand visualization</li>
+				<li><strong>Closed fist:</strong> collapse visualization</li>
+				<li><strong>Raised pinky:</strong> reset timeline</li>
+			</ul>
+			<p>Manual buttons remain available as a fallback.</p>
 			<ul>
 				<li><strong>Airline:</strong> Selects the airline or combined airline view represented by the aircraft and chart.</li>
 				<li><strong>Measure:</strong> Selects the flight measure used by both synchronized visualizations.</li>
@@ -353,8 +378,6 @@
 				<li><strong>Reset:</strong> Returns the story to its starting time.</li>
 				<li><strong>Slower:</strong> Decreases the timeline playback speed.</li>
 				<li><strong>Faster:</strong> Increases the timeline playback speed.</li>
-				<li><strong>Overview view / Chase view:</strong> Switches between a wider scene view and the aircraft-following view.</li>
-				<li><strong>Camera input:</strong> Turns camera-based interaction on or off.</li>
 				<li><strong>Rear view:</strong> Restores the default rear-facing 3D camera position.</li>
 				<li><strong>Expand Story Mode / Collapse visualization:</strong> Opens or closes the visualization-focused full-screen layout; press Escape to leave expanded mode.</li>
 				<li><strong>Timeline slider:</strong> Jumps directly to a month in the 2D timeline.</li>
@@ -364,7 +387,7 @@
 				<li><strong>Aircraft tooltip:</strong> Hover over the plane to see the date, event state, selected metric, normalized value, raw value, and comparison baseline; it also appears when the timeline is paused at an event.</li>
 			</ul>
 		</details>
-		<button type="button" class="story-mode-guide-toggle" onclick={toggleVisualizationExpanded} aria-expanded={visualizationExpanded} aria-controls="story-mode-visualization">Expand Story Mode</button>
+		<div class="story-mode-guide-actions"><button type="button" class="story-mode-guide-toggle" onclick={toggleVisualizationExpanded} aria-expanded={visualizationExpanded} aria-controls="story-mode-visualization">Expand Story Mode</button><button type="button" class="story-mode-guide-toggle gesture-guide-toggle" onclick={() => dispatch({ type: 'toggleCameraMode' })} aria-pressed={cameraModeEnabled}>Gesture input: {cameraModeEnabled ? 'On' : 'Off'}</button></div>
 		<div id="story-mode-visualization" class="story-mode-visualization" class:expanded={visualizationExpanded} aria-label="Synchronized 3D and 2D Story Mode visualizations">
 			<div class="visualization-focus-toolbar">
 				<div>
@@ -372,9 +395,11 @@
 					<span>{date(current.month)} · {storyMetrics[metric].label}</span>
 				</div>
 			</div>
+			<GestureInput enabled={cameraModeEnabled} onGesture={handleGesture} />
 			<div class="visualization-resize-area" style={`--three-d-pane:${threeDPanePercent}%`}>
 			<div class="visualization-focus-upper">
 				<div class="visualization-focus-controls" aria-label="Story Mode controls">
+					<div class="manual-control-group">
 					<label>Airline<select bind:value={selection}>
 						<option value="ALL">Primary five airlines</option>
 						{#each storyAirlines as airline}<option value={airline}>{storyAirlineNames[airline]}</option>{/each}
@@ -383,8 +408,9 @@
 						{#each Object.entries(storyMetrics) as [key, definition]}
 							<option value={key}>{definition.label}</option>
 						{/each}
-					</select></label>
-					<button type="button" onclick={() => dispatch({ type: 'togglePlayback' })} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} timeline</button>
+					</select></label></div>
+	<div class="gesture-control-group">
+	<button type="button" onclick={() => dispatch({ type: 'togglePlayback' })} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} timeline</button>
 					<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: -1 })}>Previous</button>
 					<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: 1 })}>Next</button>
 					<button type="button" onclick={() => dispatch({ type: 'resetStory' })}>Reset</button>
@@ -393,15 +419,14 @@
 						<span class="playback-rate" aria-live="polite">{playbackRate}×</span>
 						<button type="button" onclick={() => dispatch({ type: 'adjustPlaybackRate', direction: 1 })} disabled={playbackRate === 8} aria-label="Double timeline speed">Faster</button>
 					</div>
-					<button type="button" onclick={() => dispatch({ type: 'setCameraView', view: cameraView === 'chase' ? 'overview' : 'chase' })} aria-pressed={cameraView === 'overview'}>{cameraView === 'chase' ? 'Overview view' : 'Chase view'}</button>
-					<button type="button" onclick={() => dispatch({ type: 'toggleCameraMode' })} aria-pressed={cameraModeEnabled}>Camera input: {cameraModeEnabled ? 'On' : 'Off'}</button>
+					{#if visualizationExpanded}<button type="button" onclick={() => dispatch({ type: 'toggleCameraMode' })} aria-pressed={cameraModeEnabled}>Gesture input: {cameraModeEnabled ? 'On' : 'Off'}</button>{/if}
 					<button type="button" onclick={resetSceneCamera}>Rear view</button>
 					{#if visualizationExpanded}
 						<button type="button" class="collapse-visualization-button" onclick={toggleVisualizationExpanded} aria-expanded={visualizationExpanded} aria-controls="story-mode-visualization">Collapse visualization</button>
 					{/if}
+					</div>
 				</div>
-				{#if cameraView === 'chase'}
-					<FlightChaseScene
+				<FlightChaseScene
 						progress={currentProgress}
 						timelineLength={timeline.length}
 						eventMarkers={eventMarkers}
@@ -421,9 +446,12 @@
 					planeGlow={planePalette.glow}
 					aircraftAsset={aircraftAssets[selection]}
 					cameraResetRequest={cameraResetRequest}
+					gestureOrbitX={gestureOrbitX}
+					gestureOrbitY={gestureOrbitY}
+					gestureZoomDelta={gestureZoomDelta}
+					gestureTooltipRequest={gestureTooltipRequest}
 				/>
-				{/if}
-			</div>
+</div>
 			<button type="button" class="visualization-pane-divider" role="separator" aria-label="Resize 3D and 2D visualization panes" aria-valuemin="45" aria-valuemax="85" aria-valuenow={threeDPanePercent} aria-valuetext={`${threeDPanePercent}% 3D pane, ${100 - threeDPanePercent}% 2D pane`} onpointerdown={startPaneResize} onpointermove={movePaneResize} onpointerup={endPaneResize} onpointercancel={endPaneResize} onkeydown={resizePanesByKeyboard} ondblclick={resetPaneSplit}>
 				<span aria-hidden="true"></span>
 			</button>
@@ -496,7 +524,7 @@
 
 <style>
 	/* svelte-ignore css_unused_selector */
-	.story-mode-stage{height:300vh;position:relative}.story-mode-sticky{position:sticky;top:76px;min-height:calc(100vh - 76px);display:flex;flex-direction:column;justify-content:center;padding:38px 0 44px}.story-mode-heading{display:flex;justify-content:space-between;align-items:end;gap:24px}.story-mode-heading h3{font:clamp(30px,4vw,52px)/1.05 Georgia,serif;font-weight:400;letter-spacing:-1px;margin:12px 0}.story-mode-heading p:not(.eyebrow){max-width:700px;color:#5a6e70;line-height:1.7}.story-mode-readout{min-width:190px;border-top:2px solid #177b74;padding-top:10px;text-align:right}.story-mode-readout strong{display:block;font:28px Georgia,serif;font-weight:400}.story-mode-readout span,.story-mode-readout small{display:block;color:#627371;margin-top:5px}.story-mode-readout small{font-size:11px}.plane-palette{display:flex;align-items:center;justify-content:flex-end;gap:5px;color:#627371;font-size:10px;margin-top:6px}.plane-palette i{display:inline-block;width:9px;height:9px;border-radius:50%;border:1px solid rgba(23,62,76,.35)}.story-mode-controls{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:22px 0 5px}.story-mode-controls label{display:grid;gap:5px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371}.story-mode-controls select{min-width:190px;padding:9px 10px;border:1px solid #cbd6cd;background:#fff;color:#203f4b;font:14px Arial}.playback-controls{display:flex;gap:8px}.playback-controls button,.story-mode-events button{border:1px solid #b8c9be;background:#fff;color:#203f4b;padding:10px 12px;cursor:pointer}.playback-controls button:hover,.story-mode-events button:hover{border-color:#177b74;background:#e7eee5}.story-mode-description{font-size:12px;color:#71817e;margin:0 0 8px}.story-mode-details{margin:0 0 12px;padding:12px 16px;border:1px solid rgba(23,62,76,.24);border-radius:10px;background:rgba(225,243,245,.64);color:#173e4c}.story-mode-details summary{padding:2px 0;color:#104f65;font-size:clamp(20px,2.2vw,28px);font-weight:800;line-height:1.2;cursor:pointer}.story-mode-details p{max-width:1000px;margin:14px 0 10px;color:#315f6d;font-size:14px;line-height:1.6}.story-mode-details ul{display:grid;gap:7px;margin:0;padding:0 0 2px 22px;color:#315f6d;font-size:14px;line-height:1.45}.story-mode-details li::marker{color:#177b74}.story-mode-details strong{color:#173e4c}.story-mode-guide-toggle{display:block;margin:0 0 12px auto;border:1px solid #177b74;border-radius:4px;padding:9px 14px;background:#70bad5;color:#062b3d;font:700 14px Arial;cursor:pointer}.story-mode-guide-toggle:hover{background:#62aecc}.story-mode-guide-toggle:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}.timeline-slider{display:grid;gap:4px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371;margin:0 0 8px}.timeline-slider input{width:100%;accent-color:#177b74}.playback-controls button:focus-visible,.story-mode-events button:focus-visible,.story-mode-controls select:focus-visible,.timeline-slider input:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}.story-mode-chart-wrap{min-width:0;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;background-image:linear-gradient(rgba(247,250,249,.72),rgba(247,250,249,.78)),url("/sky-wallpaper.jpg");background-size:130% 130%;background-position:0% 50%;border:1px solid #d5ddd3;padding:12px 12px 0;animation:sky-shift 28s linear infinite alternate}.story-mode-chart-wrap svg{display:block;width:auto;max-width:none;height:auto;overflow:visible}.story-mode-chart-wrap{scrollbar-color:#177b74 rgba(255,255,255,.25);scrollbar-width:thin}@keyframes sky-shift{from{background-position:0% 50%}to{background-position:100% 50%}}.grid{stroke:#173e4c;stroke-width:1;opacity:.14}.axis-tick{fill:#173e4c;font-weight:600}.baseline-platform{fill:#173e4c;opacity:.08}.baseline-shadow{stroke:#8ce4d2;stroke-width:10;opacity:.1;filter:url(#soft-glow)}.baseline{stroke:#8ce4d2;stroke-dasharray:5 5;stroke-width:1.5;opacity:.8}.story-line-shadow{fill:none;stroke:#173e4c;stroke-width:9;opacity:.18}.story-line-depth{fill:none;stroke:#0b6f77;stroke-width:7;opacity:.42}.story-line-glow{fill:none;stroke:#087e7a;stroke-width:9;opacity:.14;filter:url(#soft-glow)}.story-line{fill:none;stroke:url(#line-sheen);stroke-width:5;filter:url(#soft-glow)}.story-line-highlight{fill:none;stroke:#fff;stroke-width:1;opacity:.55}.event-wall{fill:url(#event-wall-gradient);stroke:#d49b5a;stroke-width:1;opacity:.8}.event-line{stroke:#f0c47a;stroke-dasharray:3 4;stroke-width:1.5}.event-label{font-size:12px;fill:#173e4c;font-weight:700}.axis-title{font-size:12px;fill:#173e4c;font-weight:600}.axis-date{fill:#173e4c;font-weight:600}.plane-aura{fill:var(--plane-glow);opacity:.3;filter:url(#plane-glow)}.plane-shadow{fill:#173e4c;opacity:.22;filter:url(#soft-glow)}.plane-depth{fill:var(--plane-depth);stroke:#173e4c;stroke-width:1}.contrail{stroke:#f0c47a;stroke-width:2;stroke-linecap:round;opacity:.65;stroke-dasharray:2 7}.plane{fill:var(--plane-main);stroke:#173e4c;stroke-width:1.2;filter:url(#plane-glow)}.plane-point{fill:var(--plane-glow);stroke:#fff;stroke-width:2}.story-mode-events{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.story-mode-events button{text-align:left;display:grid;gap:5px}.story-event-card{display:grid;gap:7px}.story-event-card>a{font-size:11px;color:#177b74;text-decoration:none}.story-event-card>a:hover{text-decoration:underline}.story-mode-events strong{font:18px Georgia,serif;font-weight:400}.story-mode-events span{font-size:11px;color:#627371;font-style:normal;line-height:1.4}@media(max-width:700px){.story-mode-stage{height:250vh}.story-mode-sticky{padding:25px 0}.story-mode-heading{display:block}.story-mode-readout{text-align:left;margin-top:18px}.story-mode-controls{display:grid;grid-template-columns:1fr 1fr}.story-mode-controls select{min-width:0;width:100%}.playback-controls{grid-column:1/-1}.story-mode-chart-wrap{overflow-x:auto}.story-mode-chart-wrap svg{min-width:760px}.story-mode-events{grid-template-columns:1fr 1fr}.story-mode-events strong{font-size:15px}}@media(prefers-reduced-motion:reduce){.story-mode-chart-wrap{animation:none}.story-mode-stage{height:auto}.story-mode-sticky{position:relative}.story-mode-events button{scroll-behavior:auto}}
+	.story-mode-stage{height:300vh;position:relative}.story-mode-sticky{position:sticky;top:76px;min-height:calc(100vh - 76px);display:flex;flex-direction:column;justify-content:center;padding:38px 0 44px}.story-mode-heading{display:flex;justify-content:space-between;align-items:end;gap:24px}.story-mode-heading h3{font:clamp(30px,4vw,52px)/1.05 Georgia,serif;font-weight:400;letter-spacing:-1px;margin:12px 0}.story-mode-heading p:not(.eyebrow){max-width:700px;color:#5a6e70;line-height:1.7}.story-mode-readout{min-width:190px;border-top:2px solid #177b74;padding-top:10px;text-align:right}.story-mode-readout strong{display:block;font:28px Georgia,serif;font-weight:400}.story-mode-readout span,.story-mode-readout small{display:block;color:#627371;margin-top:5px}.story-mode-readout small{font-size:11px}.plane-palette{display:flex;align-items:center;justify-content:flex-end;gap:5px;color:#627371;font-size:10px;margin-top:6px}.plane-palette i{display:inline-block;width:9px;height:9px;border-radius:50%;border:1px solid rgba(23,62,76,.35)}.story-mode-controls{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:22px 0 5px}.story-mode-controls label{display:grid;gap:5px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371}.story-mode-controls select{min-width:190px;padding:9px 10px;border:1px solid #cbd6cd;background:#fff;color:#203f4b;font:14px Arial}.playback-controls{display:flex;gap:8px}.playback-controls button,.story-mode-events button{border:1px solid #b8c9be;background:#fff;color:#203f4b;padding:10px 12px;cursor:pointer}.playback-controls button:hover,.story-mode-events button:hover{border-color:#177b74;background:#e7eee5}.story-mode-description{font-size:12px;color:#71817e;margin:0 0 8px}.story-mode-details{margin:0 0 12px;padding:12px 16px;border:1px solid rgba(23,62,76,.24);border-radius:10px;background:rgba(225,243,245,.64);color:#173e4c}.story-mode-details summary{padding:2px 0;color:#104f65;font-size:clamp(20px,2.2vw,28px);font-weight:800;line-height:1.2;cursor:pointer}.story-mode-details p{max-width:1000px;margin:14px 0 10px;color:#315f6d;font-size:14px;line-height:1.6}.story-mode-details ul{display:grid;gap:7px;margin:0;padding:0 0 2px 22px;color:#315f6d;font-size:14px;line-height:1.45}.story-mode-details li::marker{color:#177b74}.story-mode-details strong{color:#173e4c}.story-mode-guide-actions{display:flex;justify-content:flex-end;gap:8px;margin:0 0 12px}.story-mode-guide-toggle{display:block;margin:0;border:1px solid #177b74;border-radius:4px;padding:9px 14px;background:#70bad5;color:#062b3d;font:700 14px Arial;cursor:pointer}.story-mode-guide-toggle:hover{background:#62aecc}.story-mode-guide-toggle:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}.timeline-slider{display:grid;gap:4px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#627371;margin:0 0 8px}.timeline-slider input{width:100%;accent-color:#177b74}.playback-controls button:focus-visible,.story-mode-events button:focus-visible,.story-mode-controls select:focus-visible,.timeline-slider input:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}.story-mode-chart-wrap{min-width:0;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;background-image:linear-gradient(rgba(247,250,249,.72),rgba(247,250,249,.78)),url("/sky-wallpaper.jpg");background-size:130% 130%;background-position:0% 50%;border:1px solid #d5ddd3;padding:12px 12px 0;animation:sky-shift 28s linear infinite alternate}.story-mode-chart-wrap svg{display:block;width:auto;max-width:none;height:auto;overflow:visible}.story-mode-chart-wrap{scrollbar-color:#177b74 rgba(255,255,255,.25);scrollbar-width:thin}@keyframes sky-shift{from{background-position:0% 50%}to{background-position:100% 50%}}.grid{stroke:#173e4c;stroke-width:1;opacity:.14}.axis-tick{fill:#173e4c;font-weight:600}.baseline-platform{fill:#173e4c;opacity:.08}.baseline-shadow{stroke:#8ce4d2;stroke-width:10;opacity:.1;filter:url(#soft-glow)}.baseline{stroke:#8ce4d2;stroke-dasharray:5 5;stroke-width:1.5;opacity:.8}.story-line-shadow{fill:none;stroke:#173e4c;stroke-width:9;opacity:.18}.story-line-depth{fill:none;stroke:#0b6f77;stroke-width:7;opacity:.42}.story-line-glow{fill:none;stroke:#087e7a;stroke-width:9;opacity:.14;filter:url(#soft-glow)}.story-line{fill:none;stroke:url(#line-sheen);stroke-width:5;filter:url(#soft-glow)}.story-line-highlight{fill:none;stroke:#fff;stroke-width:1;opacity:.55}.event-wall{fill:url(#event-wall-gradient);stroke:#d49b5a;stroke-width:1;opacity:.8}.event-line{stroke:#f0c47a;stroke-dasharray:3 4;stroke-width:1.5}.event-label{font-size:12px;fill:#173e4c;font-weight:700}.axis-title{font-size:12px;fill:#173e4c;font-weight:600}.axis-date{fill:#173e4c;font-weight:600}.plane-aura{fill:var(--plane-glow);opacity:.3;filter:url(#plane-glow)}.plane-shadow{fill:#173e4c;opacity:.22;filter:url(#soft-glow)}.plane-depth{fill:var(--plane-depth);stroke:#173e4c;stroke-width:1}.contrail{stroke:#f0c47a;stroke-width:2;stroke-linecap:round;opacity:.65;stroke-dasharray:2 7}.plane{fill:var(--plane-main);stroke:#173e4c;stroke-width:1.2;filter:url(#plane-glow)}.plane-point{fill:var(--plane-glow);stroke:#fff;stroke-width:2}.story-mode-events{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.story-mode-events button{text-align:left;display:grid;gap:5px}.story-event-card{display:grid;gap:7px}.story-event-card>a{font-size:11px;color:#177b74;text-decoration:none}.story-event-card>a:hover{text-decoration:underline}.story-mode-events strong{font:18px Georgia,serif;font-weight:400}.story-mode-events span{font-size:11px;color:#627371;font-style:normal;line-height:1.4}@media(max-width:700px){.story-mode-stage{height:250vh}.story-mode-sticky{padding:25px 0}.story-mode-heading{display:block}.story-mode-readout{text-align:left;margin-top:18px}.story-mode-controls{display:grid;grid-template-columns:1fr 1fr}.story-mode-controls select{min-width:0;width:100%}.playback-controls{grid-column:1/-1}.story-mode-chart-wrap{overflow-x:auto}.story-mode-chart-wrap svg{min-width:760px}.story-mode-events{grid-template-columns:1fr 1fr}.story-mode-events strong{font-size:15px}}@media(prefers-reduced-motion:reduce){.story-mode-chart-wrap{animation:none}.story-mode-stage{height:auto}.story-mode-sticky{position:relative}.story-mode-events button{scroll-behavior:auto}}
  	.flight-scene{position:relative;overflow:hidden;margin:16px 0 10px;border:1px solid #b8cfc7;background:#d9edf0;box-shadow:0 12px 28px rgba(23,62,76,.12)}.flight-scene.disrupted{box-shadow:0 12px 28px rgba(166,93,58,.18)}.flight-scene svg{display:block;width:100%;height:auto}.flight-scene-hud{position:absolute;z-index:1;top:14px;left:16px;display:grid;gap:3px;color:#173e4c;text-shadow:0 1px rgba(255,255,255,.7)}.flight-scene-hud span{font-size:10px;letter-spacing:1.4px;font-weight:700}.flight-scene-hud strong{font:20px Georgia,serif;font-weight:400}.flight-scene-hud small{font-size:11px}.flight-scene-caption{position:absolute;right:16px;bottom:10px;max-width:280px;margin:0;color:#173e4c;font-size:10px;line-height:1.45;text-align:right;text-shadow:0 1px rgba(255,255,255,.7)}.scene-clouds{fill:#fff;opacity:.58;animation:cloud-drift 32s linear infinite alternate}.scene-buildings{fill:#557567;opacity:.78}.scene-plane-shadow{fill:#173e4c;opacity:.28;filter:url(#scene-glow)}.scene-plane-wing,.scene-plane-body,.scene-plane-tail{fill:var(--plane-main);stroke:#173e4c;stroke-width:1}.scene-plane-body{fill:var(--plane-depth)}.scene-plane-window{fill:var(--plane-glow);stroke:#fff;stroke-width:1}.scene-plane-aura{fill:var(--plane-glow);opacity:.2;filter:url(#scene-glow)}@keyframes cloud-drift{from{transform:translateX(-8px)}to{transform:translateX(16px)}}@media(prefers-reduced-motion:reduce){.scene-clouds{animation:none}}@media(max-width:700px){.flight-scene-hud{top:10px;left:10px}.flight-scene-hud strong{font-size:16px}.flight-scene-caption{right:10px;bottom:7px;max-width:220px;font-size:9px}}
 	.playback-controls{align-items:center}.playback-controls button:disabled{opacity:.45;cursor:default}.playback-rate{min-width:28px;text-align:center;font-size:12px;font-weight:700;color:#177b74}
 	.visualization-expand-button{align-self:flex-start;margin:0 0 8px;border:1px solid #177b74;border-radius:3px;padding:9px 13px;background:#e7eee5;color:#173e4c;font:700 11px Arial;letter-spacing:.3px;cursor:pointer}
@@ -520,7 +548,7 @@
 	.visualization-focus-controls button{width:100%;border:1px solid #e8fbff;border-radius:3px;padding:8px 6px;background:#7fc6df;color:#062b3d;font:700 10px Arial;cursor:pointer;box-shadow:0 1px 3px rgba(23,62,76,.22)}
 	.visualization-focus-controls button:hover{background:#70bad5;border-color:#fff}
 	.visualization-focus-controls button:disabled{cursor:default;opacity:.45}
-	.visualization-focus-controls .collapse-visualization-button{margin-top:auto;border-color:#f6d27d;background:#70bad5;color:#062b3d}
+	.manual-control-group{display:grid;gap:6px;padding-bottom:10px;border-bottom:1px solid rgba(23,62,76,.2)}.gesture-control-group{display:grid;gap:6px;padding-top:10px}.visualization-focus-controls .collapse-visualization-button{margin-top:auto;border-color:#f6d27d;background:#70bad5;color:#062b3d}
 	.visualization-focus-controls .collapse-visualization-button:hover{background:#62aecc}
 	.visualization-focus-speed{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;align-items:center}
 	.visualization-focus-speed button{padding:7px 3px}

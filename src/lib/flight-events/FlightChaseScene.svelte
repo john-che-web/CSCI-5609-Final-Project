@@ -28,7 +28,11 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		planeDepth = '#8b1e1e',
 		planeGlow = '#ffb3b3',
 		aircraftAsset = '',
-		cameraResetRequest = 0
+		cameraResetRequest = 0,
+		gestureOrbitX = 0,
+		gestureOrbitY = 0,
+		gestureZoomDelta = 0,
+		gestureTooltipRequest = 0
 	}: {
 		progress?: number;
 		timelineLength?: number;
@@ -49,6 +53,10 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		planeGlow?: string;
 		aircraftAsset?: string;
 		cameraResetRequest?: number;
+	gestureOrbitX?: number;
+	gestureOrbitY?: number;
+	gestureZoomDelta?: number;
+	gestureTooltipRequest?: number;
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
@@ -99,6 +107,10 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let cameraZoom = 1;
 	let cameraPointerId: number | null = null;
 	let lastCameraResetRequest = cameraResetRequest;
+	let lastGestureOrbitX = gestureOrbitX;
+	let lastGestureOrbitY = gestureOrbitY;
+	let lastGestureZoomDelta = gestureZoomDelta;
+	let lastGestureTooltipRequest = gestureTooltipRequest;
 	let planeHovered = $state(false);
 	let tooltipX = $state(0);
 	let tooltipY = $state(0);
@@ -1310,11 +1322,33 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	}
 
 	$effect(() => {
+		const orbitDeltaX = gestureOrbitX - lastGestureOrbitX;
+		const orbitDeltaY = gestureOrbitY - lastGestureOrbitY;
+		const zoomDelta = gestureZoomDelta - lastGestureZoomDelta;
+		if (orbitDeltaX || orbitDeltaY) {
+			cameraOrbitYaw -= orbitDeltaX * 2.2;
+			cameraOrbitPitch = THREE.MathUtils.clamp(cameraOrbitPitch + orbitDeltaY * 1.7, -0.85, 0.85);
+		}
+		if (zoomDelta) cameraZoom = THREE.MathUtils.clamp(cameraZoom * Math.exp(-zoomDelta * 4), 0.55, 1.85);
+		lastGestureOrbitX = gestureOrbitX;
+		lastGestureOrbitY = gestureOrbitY;
+		lastGestureZoomDelta = gestureZoomDelta;
+	});
+
+	$effect(() => {
+		if (gestureTooltipRequest === lastGestureTooltipRequest) return;
+		lastGestureTooltipRequest = gestureTooltipRequest;
+		planeHovered = true;
+		window.setTimeout(() => {
+			if (!cameraDragging) planeHovered = false;
+		}, 1800);
+	});
+
+	$effect(() => {
 		if (cameraResetRequest === lastCameraResetRequest) return;
 		lastCameraResetRequest = cameraResetRequest;
 		resetCameraView();
 	});
-
 	function orbitCameraPosition(): THREE.Vector3 {
 		const offset = desiredCameraPosition.clone().sub(desiredCameraLookAt);
 		const radius = offset.length() * cameraZoom;
