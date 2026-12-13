@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
 	import { onMount } from 'svelte';
 	import * as THREE from 'three';
 	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -72,7 +72,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let concreteSurfaceMaterials: THREE.MeshStandardMaterial[] = [];
 	let environmentTexture: THREE.Texture | undefined;
 	let groundObject: THREE.Object3D;
-	let trailLine: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+	let trailLine: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 	let trajectoryLine: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
 	const desiredCameraPosition = new THREE.Vector3();
 	const desiredCameraLookAt = new THREE.Vector3();
@@ -865,21 +865,32 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	function createTrail(): void {
 		const pointCount = Math.max(3, (normalizedSeries.length || timelineLength) + 1);
 		const positions = new Float32Array(pointCount * 3);
+		const ribbonPositions = new Float32Array(pointCount * 2 * 3);
+		const ribbonIndices: number[] = [];
+		for (let index = 0; index < pointCount - 1; index += 1) {
+			const left = index * 2;
+			const right = left + 1;
+			const nextLeft = left + 2;
+			const nextRight = left + 3;
+			ribbonIndices.push(left, right, nextRight, left, nextRight, nextLeft);
+		}
 		const trailGeometry = new THREE.BufferGeometry();
 		const trajectoryGeometry = new THREE.BufferGeometry();
-		trailGeometry.setAttribute('position', new THREE.BufferAttribute(positions.slice(), 3));
+		trailGeometry.setAttribute('position', new THREE.BufferAttribute(ribbonPositions, 3));
+		trailGeometry.setIndex(ribbonIndices);
 		trajectoryGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-		trailLine = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({ color: planeGlow, transparent: true, opacity: 0.98, linewidth: 3 }));
+		trailLine = new THREE.Mesh(
+			trailGeometry,
+			new THREE.MeshBasicMaterial({ color: planeGlow, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide })
+		);
 		trajectoryLine = new THREE.Line(trajectoryGeometry, new THREE.LineBasicMaterial({ color: '#fff5ce', transparent: true, opacity: 0.34, linewidth: 1 }));
 		trailLine.frustumCulled = false;
 		trajectoryLine.frustumCulled = false;
-		trailLine.renderOrder = 2;
-		trajectoryLine.renderOrder = 1;
-		trailLine.material.depthWrite = false;
+		trailLine.renderOrder = 1;
+		trajectoryLine.renderOrder = 0;
 		trajectoryLine.material.depthWrite = false;
 		scene.add(trajectoryLine, trailLine);
 	}
-
 	function worldZ(phase: number): number {
 		if (phase <= graphBeginsProgress) {
 			return THREE.MathUtils.lerp(10, departureEndZ, phase / graphBeginsProgress);
@@ -957,24 +968,31 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		const trajectory = trajectoryLine.geometry.getAttribute('position') as THREE.BufferAttribute;
 		const trail = trailLine.geometry.getAttribute('position') as THREE.BufferAttribute;
 		const graphFraction = Math.max(0, Math.min(1, (progress - graphBeginsProgress) / (graphEndsProgress - graphBeginsProgress)));
+		const trailWidth = 1.8;
+		const trailOffset = 0.8;
 		for (let index = 0; index < values.length; index += 1) {
 			const fraction = index / Math.max(1, values.length - 1);
 			const phase = graphBeginsProgress + fraction * (graphEndsProgress - graphBeginsProgress);
 			const z = worldZ(phase);
+			const trailY = amplifiedFlightAltitude(flightValues[index]) - trailOffset;
 			trajectory.setXYZ(index, flightLaneX, altitudeForValue(values[index]), z);
-			trail.setXYZ(index, flightLaneX, amplifiedFlightAltitude(flightValues[index]), z);
+			trail.setXYZ(index * 2, flightLaneX - trailWidth / 2, trailY, z);
+			trail.setXYZ(index * 2 + 1, flightLaneX + trailWidth / 2, trailY, z);
 		}
 		const currentValue = interpolatedNormalizedValue();
 		const currentFlightValue = interpolatedFlightValue();
 		const currentPhase = graphBeginsProgress + graphFraction * (graphEndsProgress - graphBeginsProgress);
 		const endpoint = values.length;
-		trajectory.setXYZ(endpoint, flightLaneX, altitudeForValue(currentValue), worldZ(currentPhase));
-		trail.setXYZ(endpoint, flightLaneX, amplifiedFlightAltitude(currentFlightValue), worldZ(currentPhase));
+		const endpointZ = worldZ(currentPhase);
+		const endpointY = amplifiedFlightAltitude(currentFlightValue) - trailOffset;
+		trajectory.setXYZ(endpoint, flightLaneX, altitudeForValue(currentValue), endpointZ);
+		trail.setXYZ(endpoint * 2, flightLaneX - trailWidth / 2, endpointY, endpointZ);
+		trail.setXYZ(endpoint * 2 + 1, flightLaneX + trailWidth / 2, endpointY, endpointZ);
 		trajectory.needsUpdate = true;
 		trail.needsUpdate = true;
-		trailLine.geometry.setDrawRange(0, Math.max(2, Math.min(values.length + 1, Math.ceil(graphFraction * values.length) + 1)));
+		const visibleSegments = Math.max(1, Math.min(values.length, Math.ceil(graphFraction * values.length)));
+		trailLine.geometry.setDrawRange(0, visibleSegments * 6);
 	}
-
 	function setObjectOpacity(objects: THREE.Object3D[], opacity: number): void {
 		for (const object of objects) {
 			if (object.userData.opacity === opacity) continue;
