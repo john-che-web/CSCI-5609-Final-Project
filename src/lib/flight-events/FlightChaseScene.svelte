@@ -22,7 +22,9 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		planeMain = '#d62828',
 		planeDepth = '#8b1e1e',
 		planeGlow = '#ffb3b3',
-		aircraftAsset = ''
+		aircraftAsset = '',
+		showCameraResetButton = true,
+		cameraResetRequest = 0
 	}: {
 		progress?: number;
 		timelineLength?: number;
@@ -37,6 +39,8 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		planeDepth?: string;
 		planeGlow?: string;
 		aircraftAsset?: string;
+		showCameraResetButton?: boolean;
+		cameraResetRequest?: number;
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
@@ -86,6 +90,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let cameraOrbitPitch = 0;
 	let cameraZoom = 1;
 	let cameraPointerId: number | null = null;
+	let lastCameraResetRequest = cameraResetRequest;
 	let lastPointerX = 0;
 	let lastPointerY = 0;
 	let cameraDragging = $state(false);
@@ -1235,6 +1240,12 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		cameraZoom = 1;
 	}
 
+	$effect(() => {
+		if (cameraResetRequest === lastCameraResetRequest) return;
+		lastCameraResetRequest = cameraResetRequest;
+		resetCameraView();
+	});
+
 	function orbitCameraPosition(): THREE.Vector3 {
 		const offset = desiredCameraPosition.clone().sub(desiredCameraLookAt);
 		const radius = offset.length() * cameraZoom;
@@ -1440,7 +1451,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		</div>
 	{:else}
 		<canvas bind:this={canvas} onpointerdown={beginCameraDrag} onpointermove={moveCameraDrag} onpointerup={endCameraDrag} onpointercancel={endCameraDrag} onlostpointercapture={endCameraDrag} onwheel={zoomCamera} aria-label={`Interactive three-dimensional rear-chase flight view for ${dateLabel}. Drag with the mouse to rotate and use the wheel to zoom.`}></canvas>
-		<button type="button" class="camera-view-reset" onclick={resetCameraView} aria-label="Reset camera to rear chase view">Rear view</button>
+		{#if showCameraResetButton}<button type="button" class="camera-view-reset" onclick={resetCameraView} aria-label="Reset camera to rear chase view">Rear view</button>{/if}
 	{/if}
 	<p class="flight-scene-caption">The aircraft departs an airport, follows the normalized data trajectory through the clouds, then descends into an arrival airport. The luminous trail preserves the graph shape in flight.</p>
 </div>
