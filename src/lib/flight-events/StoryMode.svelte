@@ -35,8 +35,8 @@
 	let playbackRate = $state(1);
 	let cameraView = $state<StoryCameraView>('chase');
 	let cameraModeEnabled = $state(false);
+	let threeDPanePercent = $state(60);
 	let visualizationExpanded = $state(false);
-	let threeDPanePercent = $state(75);
 	let cameraResetRequest = $state(0);
 	let inspectedEvent = $state<string | null>(null);
 	let reducedMotion = $state(false);
@@ -145,6 +145,10 @@
 		cameraModeEnabled = !cameraModeEnabled;
 	}
 
+	function resetSceneCamera() {
+		cameraResetRequest += 1;
+	}
+
 	function setVisualizationExpanded(expanded: boolean) {
 		visualizationExpanded = expanded;
 		document.body.style.overflow = expanded ? 'hidden' : '';
@@ -152,10 +156,6 @@
 
 	function toggleVisualizationExpanded() {
 		setVisualizationExpanded(!visualizationExpanded);
-	}
-
-	function resetSceneCamera() {
-		cameraResetRequest += 1;
 	}
 
 	function setThreeDPanePercent(value: number) {
@@ -199,7 +199,7 @@
 	}
 
 	function resetPaneSplit() {
-		setThreeDPanePercent(75);
+		setThreeDPanePercent(60);
 	}
 
 	function resetStory() {
@@ -331,34 +331,11 @@
 			</div>
 		</div>
 
-		<div class="story-mode-controls" aria-label="Story Mode controls">
-			<label>Airline<select bind:value={selection}>
-				<option value="ALL">Primary five airlines</option>
-				{#each storyAirlines as airline}<option value={airline}>{storyAirlineNames[airline]}</option>{/each}
-			</select></label>
-			<label>Measure<select bind:value={metric}>
-				{#each Object.entries(storyMetrics) as [key, definition]}
-					<option value={key}>{definition.label}</option>
-				{/each}
-			</select></label>
-			<div class="playback-controls">
-				<button type="button" onclick={() => dispatch({ type: 'togglePlayback' })} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} timeline</button>
-				<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: -1 })}>Previous</button>
-				<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: 1 })}>Next</button>
-				<button type="button" onclick={() => dispatch({ type: 'resetStory' })}>Reset</button>
-				<button type="button" onclick={() => dispatch({ type: 'adjustPlaybackRate', direction: -1 })} disabled={playbackRate === 0.125} aria-label="Halve timeline speed">Slower</button>
-				<span class="playback-rate" aria-live="polite">{playbackRate}×</span>
-				<button type="button" onclick={() => dispatch({ type: 'adjustPlaybackRate', direction: 1 })} disabled={playbackRate === 8} aria-label="Double timeline speed">Faster</button>
-				<button type="button" onclick={() => dispatch({ type: 'setCameraView', view: cameraView === 'chase' ? 'overview' : 'chase' })} aria-pressed={cameraView === 'overview'}>{cameraView === 'chase' ? 'Overview view' : 'Chase view'}</button>
-				<button type="button" onclick={() => dispatch({ type: 'toggleCameraMode' })} aria-pressed={cameraModeEnabled}>Camera input: {cameraModeEnabled ? 'On' : 'Off'}</button>
-			</div>
-		</div>
 		<p id="story-mode-explanation" class="story-mode-description">{storyMetrics[metric].description} Each event baseline equals 100%; scroll or use the controls to move through time.</p>
 		<details class="story-mode-details">
 			<summary>How to read this view</summary>
 			<p>Compare the aircraft's position with the event gates and baseline line. The normalized value shows the selected measure relative to the active event baseline; the raw readout preserves the recorded value.</p>
 		</details>
-		<button type="button" class="visualization-expand-button" onclick={toggleVisualizationExpanded} aria-expanded={visualizationExpanded} aria-controls="story-mode-visualization">{visualizationExpanded ? 'Exit visualization' : 'Expand visualization'}</button>
 		<div id="story-mode-visualization" class="story-mode-visualization" class:expanded={visualizationExpanded} aria-label="Synchronized 3D and 2D Story Mode visualizations">
 			<div class="visualization-focus-toolbar">
 				<div>
@@ -368,7 +345,7 @@
 			</div>
 			<div class="visualization-resize-area" style={`--three-d-pane:${threeDPanePercent}%`}>
 			<div class="visualization-focus-upper">
-				<div class="visualization-focus-controls" aria-label="Expanded Story Mode controls">
+				<div class="visualization-focus-controls" aria-label="Story Mode controls">
 					<label>Airline<select bind:value={selection}>
 						<option value="ALL">Primary five airlines</option>
 						{#each storyAirlines as airline}<option value={airline}>{storyAirlineNames[airline]}</option>{/each}
@@ -390,7 +367,7 @@
 					<button type="button" onclick={() => dispatch({ type: 'setCameraView', view: cameraView === 'chase' ? 'overview' : 'chase' })} aria-pressed={cameraView === 'overview'}>{cameraView === 'chase' ? 'Overview view' : 'Chase view'}</button>
 					<button type="button" onclick={() => dispatch({ type: 'toggleCameraMode' })} aria-pressed={cameraModeEnabled}>Camera input: {cameraModeEnabled ? 'On' : 'Off'}</button>
 					<button type="button" onclick={resetSceneCamera}>Rear view</button>
-					<button type="button" class="collapse-visualization-button" onclick={() => setVisualizationExpanded(false)}>Collapse visualization</button>
+					<button type="button" class="collapse-visualization-button" onclick={toggleVisualizationExpanded} aria-expanded={visualizationExpanded} aria-controls="story-mode-visualization">{visualizationExpanded ? 'Collapse visualization' : 'Expand Story Mode'}</button>
 				</div>
 				{#if cameraView === 'chase'}
 					<FlightChaseScene
@@ -525,4 +502,19 @@
 	.story-mode-visualization.expanded .story-mode-chart-wrap svg{height:100%;min-height:0}
 	@media(max-width:700px){.story-mode-visualization.expanded{padding:10px;gap:7px}.visualization-focus-toolbar strong{font-size:17px}.visualization-focus-toolbar span{font-size:10px}.story-mode-visualization.expanded .visualization-focus-upper{gap:7px}.story-mode-visualization.expanded .visualization-focus-controls{flex-basis:118px}.visualization-focus-controls button{font-size:9px;padding:7px 3px}.story-mode-visualization.expanded .visualization-pane-divider{flex-basis:14px}.story-mode-visualization.expanded .story-mode-chart-wrap{overflow-x:auto}.story-mode-visualization.expanded .story-mode-chart-wrap svg{height:100%;min-width:760px}}
 	.axis-date{font-size:18px !important;font-weight:700}
+	.story-mode-visualization{display:flex;flex-direction:column;min-width:0;padding:12px;background:#a9def5;border-radius:6px}
+	.story-mode-visualization .visualization-resize-area{display:flex;flex:0 0 800px;min-height:800px;flex-direction:column}
+	.story-mode-visualization .visualization-focus-upper{display:flex;flex:0 0 var(--three-d-pane);min-height:0;gap:12px}
+	.story-mode-visualization .visualization-focus-controls{display:flex;flex:0 0 150px;flex-direction:column;gap:6px;min-width:0;overflow-y:auto;padding:10px 8px 10px 10px;background:transparent;border:1px solid transparent;border-radius:6px;box-shadow:none}
+	.story-mode-visualization .visualization-pane-divider{display:flex;flex:0 0 16px;align-items:center;justify-content:center;margin:4px 0;border:0;border-radius:4px;background:transparent;cursor:ns-resize;touch-action:none}
+	.story-mode-visualization .visualization-pane-divider span{display:block;width:72px;height:5px;border-radius:999px;background:rgba(23,62,76,.42);box-shadow:0 0 0 1px rgba(255,255,255,.3)}
+	.story-mode-visualization .visualization-pane-divider:hover span,.story-mode-visualization .visualization-pane-divider:focus-visible span{background:#177b74;box-shadow:0 0 0 2px rgba(255,255,255,.8)}
+	.story-mode-visualization :global(.flight-scene){flex:1 1 auto;min-width:0;min-height:0;margin:0;border-color:transparent;box-shadow:none}
+	.story-mode-visualization :global(.flight-scene canvas){height:100%;min-height:0;aspect-ratio:auto}
+	.story-mode-visualization :global(.flight-scene-fallback){height:100%;min-height:0}
+	.story-mode-visualization .story-mode-chart-wrap{flex:1 1 auto;min-height:300px;border-color:transparent}
+	.story-mode-visualization .story-mode-chart-wrap svg{height:100%;min-height:0}
+	.story-mode-visualization .timeline-slider{flex:0 0 auto;margin:8px 0 0;padding:7px 10px;color:#173e4c;background:transparent;border-top:1px solid transparent;border-bottom:1px solid transparent;border-radius:4px}
+	.story-mode-visualization{width:calc(100% + max(28px, (100vw - 1480px) / 2 + 28px))}
+	@media(max-width:700px){.story-mode-visualization{width:100%;padding:8px}.story-mode-visualization .visualization-resize-area{flex-basis:640px;min-height:640px}.story-mode-visualization .visualization-focus-upper{gap:7px}.story-mode-visualization .visualization-focus-controls{flex-basis:118px}.story-mode-visualization .visualization-pane-divider{flex-basis:14px}.visualization-focus-controls button{font-size:9px;padding:7px 3px}.story-mode-visualization .story-mode-chart-wrap{min-height:250px}}
 </style>
