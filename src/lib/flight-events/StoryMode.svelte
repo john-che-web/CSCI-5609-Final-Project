@@ -36,6 +36,7 @@
 	let cameraView = $state<StoryCameraView>('chase');
 	let cameraModeEnabled = $state(false);
 	let visualizationExpanded = $state(false);
+	let threeDPanePercent = $state(75);
 	let cameraResetRequest = $state(0);
 	let inspectedEvent = $state<string | null>(null);
 	let reducedMotion = $state(false);
@@ -155,6 +156,50 @@
 
 	function resetSceneCamera() {
 		cameraResetRequest += 1;
+	}
+
+	function setThreeDPanePercent(value: number) {
+		threeDPanePercent = Math.max(45, Math.min(85, value));
+	}
+
+	function resizePanesByKeyboard(event: KeyboardEvent) {
+		if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+			event.preventDefault();
+			setThreeDPanePercent(threeDPanePercent + (event.key === 'ArrowUp' ? -5 : 5));
+		} else if (event.key === 'Home') {
+			event.preventDefault();
+			setThreeDPanePercent(45);
+		} else if (event.key === 'End') {
+			event.preventDefault();
+			setThreeDPanePercent(85);
+		}
+	}
+
+	function startPaneResize(event: PointerEvent) {
+		if (!visualizationExpanded) return;
+		const divider = event.currentTarget as HTMLElement;
+		divider.setPointerCapture(event.pointerId);
+		divider.dataset.resizeStartY = String(event.clientY);
+		divider.dataset.resizeStartPercent = String(threeDPanePercent);
+		divider.dataset.resizeHeight = String(divider.parentElement?.clientHeight || window.innerHeight);
+	}
+
+	function movePaneResize(event: PointerEvent) {
+		const divider = event.currentTarget as HTMLElement;
+		if (!divider.hasPointerCapture(event.pointerId)) return;
+		const startY = Number(divider.dataset.resizeStartY);
+		const startPercent = Number(divider.dataset.resizeStartPercent);
+		const containerHeight = Math.max(1, Number(divider.dataset.resizeHeight));
+		setThreeDPanePercent(startPercent + ((event.clientY - startY) / containerHeight) * 100);
+	}
+
+	function endPaneResize(event: PointerEvent) {
+		const divider = event.currentTarget as HTMLElement;
+		if (divider.hasPointerCapture(event.pointerId)) divider.releasePointerCapture(event.pointerId);
+	}
+
+	function resetPaneSplit() {
+		setThreeDPanePercent(75);
 	}
 
 	function resetStory() {
@@ -321,6 +366,7 @@
 					<span>{date(current.month)} · {storyMetrics[metric].label}</span>
 				</div>
 			</div>
+			<div class="visualization-resize-area" style={`--three-d-pane:${threeDPanePercent}%`}>
 			<div class="visualization-focus-upper">
 				<div class="visualization-focus-controls" aria-label="Expanded Story Mode controls">
 					<label>Airline<select bind:value={selection}>
@@ -366,9 +412,9 @@
 				/>
 				{/if}
 			</div>
-			<label class="timeline-slider">Timeline position
-				<input type="range" min="0" max={timeline.length - 1} value={currentIndex} aria-label="Choose a month in the timeline" aria-valuetext={`${date(current.month)}: ${current.normalized === null ? 'no comparable data' : `${current.normalized.toFixed(1)}% of baseline`}`} oninput={(event) => dispatch({ type: 'scrubTo', progress: Number((event.currentTarget as HTMLInputElement).value) / Math.max(1, timeline.length - 1) })} />
-			</label>
+			<button type="button" class="visualization-pane-divider" role="separator" aria-label="Resize 3D and 2D visualization panes" aria-valuemin="45" aria-valuemax="85" aria-valuenow={threeDPanePercent} aria-valuetext={`${threeDPanePercent}% 3D pane, ${100 - threeDPanePercent}% 2D pane`} onpointerdown={startPaneResize} onpointermove={movePaneResize} onpointerup={endPaneResize} onpointercancel={endPaneResize} onkeydown={resizePanesByKeyboard} ondblclick={resetPaneSplit}>
+				<span aria-hidden="true"></span>
+			</button>
 
 			<div bind:this={chartScroller} class="story-mode-chart-wrap">
 			<svg viewBox={`0 0 ${svgWidth} 390`} width={svgWidth} role="img" aria-describedby="story-mode-explanation" aria-label={`${storyMetrics[metric].label} timeline with event markers`}>
@@ -416,6 +462,10 @@
 				{#each dateTickIndexes as index}<text x={x(index)} y="350" text-anchor="middle" class="axis-date">{date(timeline[index].month)}</text>{/each}
 			</svg>
 			</div>
+			</div>
+			<label class="timeline-slider">Timeline position
+				<input type="range" min="0" max={timeline.length - 1} value={currentIndex} aria-label="Choose a month in the timeline" aria-valuetext={`${date(current.month)}: ${current.normalized === null ? 'no comparable data' : `${current.normalized.toFixed(1)}% of baseline`}`} oninput={(event) => dispatch({ type: 'scrubTo', progress: Number((event.currentTarget as HTMLInputElement).value) / Math.max(1, timeline.length - 1) })} />
+			</label>
 		</div>
 
 		<div class="story-mode-events" aria-label="Disruption chapters">
@@ -443,12 +493,15 @@
 	.story-mode-visualization{min-width:0}
 	.visualization-focus-toolbar{display:none}
 	.visualization-focus-upper{display:contents}
+	.visualization-resize-area{display:contents}
+	.visualization-pane-divider{display:none}
 	.visualization-focus-controls{display:none}
 	.story-mode-visualization.expanded{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;gap:10px;padding:16px 20px 20px;background:#a9def5;overflow:hidden}
 	.story-mode-visualization.expanded .visualization-focus-toolbar{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;gap:16px;color:#f7fbff}
 	.visualization-focus-toolbar strong{display:block;font:20px Georgia,serif;font-weight:400}
 	.visualization-focus-toolbar span{display:block;margin-top:4px;color:#aabbd1;font:12px Arial}
-	.story-mode-visualization.expanded .visualization-focus-upper{display:flex;flex:3 1 0;min-height:0;gap:12px}
+	.story-mode-visualization.expanded .visualization-resize-area{display:flex;flex:1 1 0;min-height:0;flex-direction:column}
+	.story-mode-visualization.expanded .visualization-focus-upper{display:flex;flex:0 0 var(--three-d-pane);min-height:0;gap:12px}
 	.story-mode-visualization.expanded .visualization-focus-controls{display:flex;flex:0 0 150px;flex-direction:column;gap:6px;min-width:0;overflow-y:auto;padding:10px 8px 10px 10px;background:transparent;border:1px solid transparent;border-radius:6px;box-shadow:none}
 	.visualization-focus-controls label{display:grid;gap:4px;color:#e5faff;font:10px Arial;text-transform:uppercase;letter-spacing:.7px}
 	.visualization-focus-controls select{width:100%;min-width:0;padding:7px 6px;border:1px solid #e8fbff;border-radius:3px;background:#7fc6df;color:#062b3d;font:11px Arial}
@@ -459,14 +512,17 @@
 	.visualization-focus-controls .collapse-visualization-button:hover{background:#62aecc}
 	.visualization-focus-speed{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;align-items:center}
 	.visualization-focus-speed button{padding:7px 3px}
-	.visualization-focus-speed .playback-rate{color:#f7fbff;font-size:10px;text-align:center}
+	.visualization-focus-speed .playback-rate{color:#062b3d;font-size:10px;text-align:center}
 	.story-mode-visualization.expanded :global(.flight-scene){flex:1 1 auto;min-width:0;min-height:0;margin:0;border-color:transparent;box-shadow:none}
 	.story-mode-visualization.expanded :global(.flight-scene canvas){height:100%;min-height:0;aspect-ratio:auto}
 	.story-mode-visualization.expanded :global(.flight-scene-fallback){height:100%;min-height:0}
+	.story-mode-visualization.expanded .visualization-pane-divider{display:flex;flex:0 0 16px;align-items:center;justify-content:center;margin:4px 0;border:0;border-radius:4px;background:transparent;cursor:ns-resize;touch-action:none}
+	.story-mode-visualization.expanded .visualization-pane-divider span{display:block;width:72px;height:5px;border-radius:999px;background:rgba(23,62,76,.42);box-shadow:0 0 0 1px rgba(255,255,255,.3)}
+	.story-mode-visualization.expanded .visualization-pane-divider:hover span,.story-mode-visualization.expanded .visualization-pane-divider:focus-visible span{background:#177b74;box-shadow:0 0 0 2px rgba(255,255,255,.8)}
 	.story-mode-visualization.expanded .timeline-slider{flex:0 0 auto;margin:0;padding:7px 10px;color:#173e4c;background:transparent;border-top:1px solid transparent;border-bottom:1px solid transparent;border-radius:4px}
 	.story-mode-visualization.expanded .timeline-slider input{accent-color:#ffc857}
 	.story-mode-visualization.expanded .story-mode-chart-wrap{flex:1 1 0;min-height:0;padding:6px 10px 0;border-color:transparent;background-image:linear-gradient(rgba(247,250,249,.72),rgba(247,250,249,.78)),url("/sky-wallpaper.jpg")}
 	.story-mode-visualization.expanded .story-mode-chart-wrap svg{height:100%;min-height:0}
-	@media(max-width:700px){.story-mode-visualization.expanded{padding:10px;gap:7px}.visualization-focus-toolbar strong{font-size:17px}.visualization-focus-toolbar span{font-size:10px}.story-mode-visualization.expanded .visualization-focus-upper{gap:7px}.story-mode-visualization.expanded .visualization-focus-controls{flex-basis:118px}.visualization-focus-controls button{font-size:9px;padding:7px 3px}.story-mode-visualization.expanded .story-mode-chart-wrap{overflow-x:auto}.story-mode-visualization.expanded .story-mode-chart-wrap svg{height:100%;min-width:760px}}
+	@media(max-width:700px){.story-mode-visualization.expanded{padding:10px;gap:7px}.visualization-focus-toolbar strong{font-size:17px}.visualization-focus-toolbar span{font-size:10px}.story-mode-visualization.expanded .visualization-focus-upper{gap:7px}.story-mode-visualization.expanded .visualization-focus-controls{flex-basis:118px}.visualization-focus-controls button{font-size:9px;padding:7px 3px}.story-mode-visualization.expanded .visualization-pane-divider{flex-basis:14px}.story-mode-visualization.expanded .story-mode-chart-wrap{overflow-x:auto}.story-mode-visualization.expanded .story-mode-chart-wrap svg{height:100%;min-width:760px}}
 	.axis-date{font-size:18px !important;font-weight:700}
 </style>
