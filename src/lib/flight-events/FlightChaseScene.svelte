@@ -18,12 +18,16 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		eventLabel = '',
 		metricLabel = '',
 		normalizedValue = null,
+		rawValueLabel = '',
+		tooltipStateLabel = '',
+		comparisonLabel = '',
+		playing = false,
+		pausedAtEvent = false,
 		reducedMotion = false,
 		planeMain = '#d62828',
 		planeDepth = '#8b1e1e',
 		planeGlow = '#ffb3b3',
 		aircraftAsset = '',
-		showCameraResetButton = true,
 		cameraResetRequest = 0
 	}: {
 		progress?: number;
@@ -34,12 +38,16 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		eventLabel?: string;
 		metricLabel?: string;
 		normalizedValue?: number | null;
+		rawValueLabel?: string;
+		tooltipStateLabel?: string;
+		comparisonLabel?: string;
+		playing?: boolean;
+		pausedAtEvent?: boolean;
 		reducedMotion?: boolean;
 		planeMain?: string;
 		planeDepth?: string;
 		planeGlow?: string;
 		aircraftAsset?: string;
-		showCameraResetButton?: boolean;
 		cameraResetRequest?: number;
 	} = $props();
 
@@ -91,6 +99,18 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let cameraZoom = 1;
 	let cameraPointerId: number | null = null;
 	let lastCameraResetRequest = cameraResetRequest;
+	let planeHovered = $state(false);
+	let tooltipX = $state(0);
+	let tooltipY = $state(0);
+	let tooltipAnchorX = $state(0);
+	let tooltipAnchorY = $state(0);
+	let tooltipLeaderWidth = $state(0);
+	let tooltipLeaderAngle = $state(0);
+	const raycaster = new THREE.Raycaster();
+	const pointer = new THREE.Vector2();
+	const projectedPlanePosition = new THREE.Vector3();
+	const tooltipVisible = $derived(planeHovered || (pausedAtEvent && !playing));
+	const tooltipDataVisible = $derived(progress >= graphBeginsProgress && progress < graphEndsProgress);
 	let lastPointerX = 0;
 	let lastPointerY = 0;
 	let cameraDragging = $state(false);
@@ -1214,6 +1234,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	}
 
 	function moveCameraDrag(event: PointerEvent): void {
+		updatePlaneHover(event);
 		if (cameraPointerId !== event.pointerId) return;
 		const deltaX = event.clientX - lastPointerX;
 		const deltaY = event.clientY - lastPointerY;
@@ -1221,6 +1242,26 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		lastPointerY = event.clientY;
 		cameraOrbitYaw -= deltaX * 0.008;
 		cameraOrbitPitch = THREE.MathUtils.clamp(cameraOrbitPitch + deltaY * 0.006, -0.85, 0.85);
+	}
+
+	function updatePlaneHover(event: PointerEvent): void {
+		if (!canvas || !camera || !plane || event.pointerType !== 'mouse') return;
+		const bounds = canvas.getBoundingClientRect();
+		const pointerX = event.clientX - bounds.left;
+		const pointerY = event.clientY - bounds.top;
+		pointer.x = (pointerX / Math.max(1, bounds.width)) * 2 - 1;
+		pointer.y = -(pointerY / Math.max(1, bounds.height)) * 2 + 1;
+		raycaster.setFromCamera(pointer, camera);
+		const raycastHit = raycaster.intersectObject(plane, true).length > 0;
+		projectedPlanePosition.setFromMatrixPosition(plane.matrixWorld).project(camera);
+		const planeX = ((projectedPlanePosition.x + 1) / 2) * bounds.width;
+		const planeY = ((1 - projectedPlanePosition.y) / 2) * bounds.height;
+		const projectedHit = Math.hypot(pointerX - planeX, pointerY - planeY) <= Math.min(76, Math.max(42, bounds.width * 0.055));
+		planeHovered = plane.visible && (raycastHit || projectedHit);
+	}
+
+	function clearPlaneHover(): void {
+		planeHovered = false;
 	}
 
 	function endCameraDrag(event?: PointerEvent): void {
@@ -1238,6 +1279,34 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		cameraOrbitYaw = 0;
 		cameraOrbitPitch = 0;
 		cameraZoom = 1;
+	}
+
+	function updateTooltipPosition(): void {
+		if (!host || !canvas || !camera || !plane) return;
+		const canvasBounds = canvas.getBoundingClientRect();
+		const hostBounds = host.getBoundingClientRect();
+		projectedPlanePosition.setFromMatrixPosition(plane.matrixWorld).project(camera);
+		if (projectedPlanePosition.z < -1 || projectedPlanePosition.z > 1) return;
+
+		const anchorX = canvasBounds.left - hostBounds.left + ((projectedPlanePosition.x + 1) / 2) * canvasBounds.width;
+		const anchorY = canvasBounds.top - hostBounds.top + ((1 - projectedPlanePosition.y) / 2) * canvasBounds.height;
+		const tooltipWidth = Math.min(244, Math.max(210, host.clientWidth - 24));
+		const tooltipHeight = 136;
+		const preferredLeft = anchorX > host.clientWidth * 0.58;
+		const unclampedX = preferredLeft ? anchorX - tooltipWidth - 28 : anchorX + 28;
+		const nextX = THREE.MathUtils.clamp(unclampedX, 12, Math.max(12, host.clientWidth - tooltipWidth - 12));
+		const nextY = THREE.MathUtils.clamp(anchorY - tooltipHeight * 0.72, 12, Math.max(12, host.clientHeight - tooltipHeight - 12));
+		const targetX = nextX > anchorX ? nextX : nextX + tooltipWidth;
+		const targetY = THREE.MathUtils.clamp(anchorY, nextY + 20, nextY + tooltipHeight - 20);
+		const deltaX = targetX - anchorX;
+		const deltaY = targetY - anchorY;
+
+		tooltipAnchorX = anchorX;
+		tooltipAnchorY = anchorY;
+		tooltipX = nextX;
+		tooltipY = nextY;
+		tooltipLeaderWidth = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+		tooltipLeaderAngle = Math.atan2(deltaY, deltaX) * (180 / Math.PI);
 	}
 
 	$effect(() => {
@@ -1352,22 +1421,6 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 		}
 	}
 
-	function phaseLabel(value: number): string {
-		const flags = phaseFlags(value);
-		if (flags.departure) return 'AIRPORT DEPARTURE';
-		if (flags.ascent) return 'TAKEOFF / GRAPH BEGINS';
-		if (flags.cruise) return 'REAR-CHASE / DATA FLIGHT';
-		if (flags.descent) return 'DESCENT / END OF GRAPH';
-		return 'ARRIVAL / RUNWAY';
-	}
-
-	function dataStateLabel(value: number | null): string {
-		if (value === null) return 'NO COMPARABLE DATA';
-		if (value < 75) return 'DISRUPTION BELOW BASELINE';
-		if (value < 95) return 'RECOVERY IN PROGRESS';
-		return 'NEAR BASELINE';
-	}
-
 	function render(timestamp = 0): void {
 		if (!mounted || !renderer || !camera) return;
 		const elapsed = lastRenderTimestamp ? Math.min(0.1, Math.max(0.001, (timestamp - lastRenderTimestamp) / 1000)) : 0.016;
@@ -1401,6 +1454,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			}
 		}
 		renderer.render(scene, camera);
+		updateTooltipPosition();
 		if (!reducedMotion) frame = requestAnimationFrame(render);
 	}
 
@@ -1438,20 +1492,34 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 </script>
 
 <div bind:this={host} class="flight-scene" class:disrupted={normalizedValue !== null && normalizedValue < 75} class:recovering={normalizedValue !== null && normalizedValue >= 75 && normalizedValue < 95} class:camera-dragging={cameraDragging}>
-	<div class="flight-scene-hud">
-		<span>{phaseLabel(progress)}</span>
-		<strong>{eventLabel}</strong>
-		<small class="flight-scene-state">{dataStateLabel(normalizedValue)}</small>
-		<small>{dateLabel} | {normalizedValue === null ? 'No comparable data' : normalizedValue.toFixed(1) + '% of event baseline'} | {metricLabel}</small>
-	</div>
 	{#if rendererError}
 		<div class="flight-scene-fallback" role="status">
 			<strong>3D flight view unavailable</strong>
 			<span>The synchronized line graph and timeline controls remain available below.</span>
 		</div>
 	{:else}
-		<canvas bind:this={canvas} onpointerdown={beginCameraDrag} onpointermove={moveCameraDrag} onpointerup={endCameraDrag} onpointercancel={endCameraDrag} onlostpointercapture={endCameraDrag} onwheel={zoomCamera} aria-label={`Interactive three-dimensional rear-chase flight view for ${dateLabel}. Drag with the mouse to rotate and use the wheel to zoom.`}></canvas>
-		{#if showCameraResetButton}<button type="button" class="camera-view-reset" onclick={resetCameraView} aria-label="Reset camera to rear chase view">Rear view</button>{/if}
+		<canvas bind:this={canvas} onpointerdown={beginCameraDrag} onpointermove={moveCameraDrag} onpointerleave={clearPlaneHover} onpointerup={endCameraDrag} onpointercancel={endCameraDrag} onlostpointercapture={endCameraDrag} onwheel={zoomCamera} aria-label={`Interactive three-dimensional rear-chase flight view for ${dateLabel}. Drag with the mouse to rotate and use the wheel to zoom.`}></canvas>
+	{/if}
+	{#if tooltipVisible && !rendererError}
+		<div
+			class="flight-tooltip-leader"
+			aria-hidden="true"
+			style={`left:${tooltipAnchorX}px;top:${tooltipAnchorY}px;width:${tooltipLeaderWidth}px;transform:rotate(${tooltipLeaderAngle}deg)`}
+		></div>
+		<div class="flight-tooltip" role="tooltip" style={`left:${tooltipX}px;top:${tooltipY}px`}>
+			{#if tooltipDataVisible}
+				<div class="flight-tooltip-date">{dateLabel}</div>
+				<div class="flight-tooltip-state">{tooltipStateLabel || eventLabel}</div>
+				<div class="flight-tooltip-metric">{metricLabel}</div>
+				<strong class="flight-tooltip-value">
+					{normalizedValue === null ? 'No comparable data' : `${normalizedValue.toFixed(1)}% of event baseline`}
+				</strong>
+				<div class="flight-tooltip-detail"><span>Raw value</span><strong>{rawValueLabel || 'No data'}</strong></div>
+				<div class="flight-tooltip-detail"><span>{comparisonLabel.startsWith('Baseline:') ? 'Baseline' : 'Compared with'}</span><strong>{comparisonLabel.replace(/^Baseline:\s*|Compared with:\s*/i, '')}</strong></div>
+			{:else}
+				<div class="flight-tooltip-context-only">{tooltipStateLabel || eventLabel}</div>
+			{/if}
+		</div>
 	{/if}
 	<p class="flight-scene-caption">The aircraft departs an airport, follows the normalized data trajectory through the clouds, then descends into an arrival airport. The luminous trail preserves the graph shape in flight.</p>
 </div>
@@ -1462,17 +1530,18 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	.flight-scene.recovering{box-shadow:0 16px 34px rgba(217,179,95,.24)}
 	.flight-scene canvas{display:block;width:100%;height:auto;min-height:260px;aspect-ratio:2 / 0.96;cursor:grab;touch-action:pan-y}
 	.flight-scene.camera-dragging canvas{cursor:grabbing}
-	.camera-view-reset{position:absolute;right:14px;top:14px;z-index:2;border:1px solid rgba(23,62,76,.35);border-radius:3px;padding:7px 10px;background:rgba(255,255,255,.78);color:#173e4c;font:11px Arial;cursor:pointer;backdrop-filter:blur(4px)}
-	.camera-view-reset:hover{background:#fff}
 	.flight-scene-fallback{display:grid;place-content:center;gap:8px;min-height:260px;padding:32px;text-align:center;color:#173e4c;background:linear-gradient(145deg,#d9edf0,#b9d6d2)}
 	.flight-scene-fallback strong{font:22px Georgia,serif;font-weight:400}
 	.flight-scene-fallback span{font-size:12px}
-	.flight-scene-hud{position:absolute;z-index:1;top:14px;left:16px;display:grid;gap:3px;color:#173e4c;text-shadow:0 1px rgba(255,255,255,.72);pointer-events:none}
-	.flight-scene-hud span{font-size:10px;letter-spacing:1.4px;font-weight:700}
-	.flight-scene-hud strong{font:20px Georgia,serif;font-weight:400}
-	.flight-scene-hud small{font-size:11px}
-	.flight-scene-state{font-weight:700;letter-spacing:1px;color:#7a4f36}
 	.flight-scene-caption{position:absolute;right:16px;bottom:10px;max-width:430px;margin:0;color:#173e4c;font-size:10px;line-height:1.45;text-align:right;text-shadow:0 1px rgba(255,255,255,.7);pointer-events:none}
-	@media(max-width:700px){.flight-scene canvas{min-height:220px}.flight-scene-fallback{min-height:220px;padding:24px 16px}.flight-scene-hud{top:10px;left:10px}.flight-scene-hud strong{font-size:16px}.flight-scene-hud small{font-size:10px}.flight-scene-caption{right:10px;bottom:7px;max-width:270px;font-size:9px}}
+	.flight-tooltip-leader{position:absolute;height:1px;transform-origin:0 50%;background:rgba(255,255,255,.72);box-shadow:0 0 4px rgba(255,255,255,.45);pointer-events:none;z-index:4}
+	.flight-tooltip{position:absolute;width:min(244px,calc(100% - 24px));box-sizing:border-box;padding:12px 14px;border:1px solid rgba(255,255,255,.72);border-radius:10px;background:rgba(224,246,251,.9);box-shadow:0 10px 24px rgba(23,62,76,.22);color:#173e4c;pointer-events:none;z-index:5}
+	.flight-tooltip-date{color:#245d72;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.flight-tooltip-context-only{padding:4px 0;color:#173e4c;font:700 15px Arial;letter-spacing:.03em}
+	.flight-tooltip-state{margin-top:2px;font:17px Georgia,serif;color:#173e4c}
+	.flight-tooltip-metric{margin-top:9px;color:#356c7b;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+	.flight-tooltip-value{display:block;margin-top:2px;color:#173e4c;font-size:14px}
+	.flight-tooltip-detail{display:flex;justify-content:space-between;gap:12px;margin-top:7px;color:#477481;font-size:10px;line-height:1.2}
+	.flight-tooltip-detail strong{color:#173e4c;font-weight:700;text-align:right}
+	@media(max-width:700px){.flight-scene canvas{min-height:220px}.flight-scene-fallback{min-height:220px;padding:24px 16px}.flight-scene-caption{right:10px;bottom:7px;max-width:270px;font-size:9px}}
 	@media(prefers-reduced-motion:reduce){.flight-scene canvas{min-height:220px}}
 </style>
