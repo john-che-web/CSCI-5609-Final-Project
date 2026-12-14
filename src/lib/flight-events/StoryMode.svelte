@@ -171,7 +171,9 @@
 		}
 	}
 function toggleCameraMode() {
-		cameraModeEnabled = !cameraModeEnabled;
+		const enabled = !cameraModeEnabled;
+		cameraModeEnabled = enabled;
+		if (enabled) gestureTipsVisible = true;
 	}
 
 	function resetSceneCamera() {
