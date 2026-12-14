@@ -82,6 +82,10 @@
     <p class="eyebrow">05 / THE TAKEAWAY</p><h2>Recovery has to be measured in more than one way.</h2>
     <div class="takeaway-grid"><article><span>01</span><h3>Capacity</h3><p>Did scheduled service return to the same month or day in the reference period?</p></article><article><span>02</span><h3>Completed journeys</h3><p>Did flights actually operate, or did cancellation pressure remain high?</p></article><article><span>03</span><h3>Place</h3><p>Did the same recovery happen at every airport, or did the network leave some regions behind?</p></article></div>
     <p class="closing">The four events belong in one story because they reveal four different shapes of disruption: a national shutdown, a slow contraction, a global collapse and a concentrated technology failure. The common question is not simply “when did flights recover?” It is “what recovered, where, and for whom?”</p>
+    <details id="data-notes" style="margin-top:24px;font-size:12px;color:#71817e">
+     <summary style="cursor:pointer">About the data</summary>
+     <p>These are BTS flight records for the selected airlines, grouped by scheduled departure airport. Map glyphs show cancellation rate (ring), valid-record mean arrival delay (color), and reference-period traffic (size); the map uses the same fixed sample of 40 airports in every event, while summaries include all airports. Flight counts are not passenger counts. In the timelines, the dashed line marks the pre-event reference and the shaded band marks the event window. These patterns are descriptive, not proof of cause.</p>
+    </details>
     <button class="primary" onclick={()=>goTo('opening')}>Back to the beginning ↑</button>
    </section>
   </main>

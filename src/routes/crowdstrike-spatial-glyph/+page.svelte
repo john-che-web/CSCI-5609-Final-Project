@@ -18,7 +18,7 @@
  // Map geometry contains no flight data. Alaska and Hawaii use geographic insets.
  const states=feature(topology as never,topology.objects.states as never) as unknown as {features:Parameters<typeof path>[0][]};
  const statePaths=states.features.map(s=>path(s)??'');
- let airline=$state('DL'),day=$state(21),airport=$state('ATL'),metric=$state('cancel');
+ let airline=$state('DL'),day=$state(21),airport=$state('ATL');
  let hover=$state<string|null>(null),svg:SVGSVGElement,dragging=$state(false),cursor=$state<number|null>(null);
  const days=Array.from({length:31},(_,i)=>i+1);
  function sum(rs:Row[]):Stats{return rs.reduce((s,r)=>({flights:s.flights+r.flights,cancelled:s.cancelled+r.cancelled,arrival_sum:s.arrival_sum+r.arrival_sum,arrival_count:s.arrival_count+r.arrival_count}),{flights:0,cancelled:0,arrival_sum:0,arrival_count:0});}
@@ -27,7 +27,6 @@
  const filtered=$derived(source.rows.filter(r=>airline==='ALL'||r.airline===airline));
  const base=$derived.by(()=>{const m=new Map<string,Stats>();for(const a of airports)m.set(a.code,sum(filtered.filter(r=>r.airport===a.code&&r.day<=18)));return m;});
  const current=$derived.by(()=>{const m=new Map<string,Stats>();for(const a of airports)m.set(a.code,sum(filtered.filter(r=>r.airport===a.code&&r.day===day)));return m;});
- function value(a:string){const b=base.get(a)!,c=current.get(a)!;if(!b.flights||!c.flights)return null;if(metric==='cancel')return rate(c)!;if(metric==='volume')return (c.flights/(b.flights/18)-1)*100;return delay(c);}
  function eligible(a:string){return (base.get(a)?.flights??0)/18>=5&&(current.get(a)?.flights??0)>=5;}
  function mapValue(a:string,kind:string){const r=current.get(a)!;return kind==='cancel'?rate(r):delay(r);}
  function mapEligible(a:string,kind:string){return eligible(a)&&(kind==='cancel'||(current.get(a)?.arrival_count??0)>=5);}
@@ -40,7 +39,6 @@
  const active=$derived(airports.find(a=>a.code===(hover??airport))!);
  const selected=$derived(airports.find(a=>a.code===airport)!);
  const c=$derived(current.get(active.code)!);const b=$derived(base.get(active.code)!);
- const ranking=$derived(airports.filter(a=>eligible(a.code)&&(metric!=='delay'||mapEligible(a.code,'delay'))&&value(a.code)!==null).sort((a,b)=>value(b.code)!-value(a.code)!).slice(0,10));
  const series=$derived(days.map(d=>({day:d,...sum(filtered.filter(r=>r.airport===airport&&r.day===d))})));
  const baseline=$derived(base.get(airport)!);
  const maxDelay=$derived(Math.max(60,...series.map(r=>delay(r)??0)));
@@ -54,12 +52,9 @@
  function move(e:PointerEvent){if(dragging)pointer(e);}
  function up(e:PointerEvent){if(!dragging)return;pointer(e);dragging=false;cursor=null;if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);}
  function key(e:KeyboardEvent){if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();day=e.key==='Home'?1:e.key==='End'?31:Math.max(1,Math.min(31,day+(e.key==='ArrowRight'?1:-1)));}}
- const metricLabel=$derived(metric==='cancel'?'Cancellation rate':metric==='delay'?'Mean arrival delay':'Flight-record volume change');
- const unit=$derived(metric==='cancel'?'%':metric==='delay'?'min':'%');
  const fmt=(v:number|null,d=1)=>v===null?'N/A':v.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d});
  const signed=(v:number|null)=>v===null?'N/A':(v>=0?'+':'')+fmt(v);
  const totals=$derived(sum(filtered.filter(r=>r.day===day)));
- const cohortTotals=$derived(sum(filtered.filter(r=>r.day===day&&airportSet.has(r.airport))));
  const now=$derived(series[day-1]);
 </script>
 
@@ -70,23 +65,16 @@
  <div class="intro"><div><p class="eyebrow">CROWDSTRIKE / AIRPORT GLYPH EXPERIMENT</p><h1>One disruption.<br/>Different places, different paths.</h1><p class="lead">An airline-wide average can hide differences between airports. Read cancellations, arrival delay and pre-event flight volume in one symbol per departure airport, then follow an airport through July.</p></div><aside><strong>What this adds</strong><p>Where did disruption concentrate? Did the same airline recover at the same pace across its airports?</p><p>These are observed patterns around July 19, not counts of cancellations proven to be caused by CrowdStrike.</p></aside></div>
  <section class="controls" aria-label="Exploration controls">
   <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>
-  <label>Rank airports by<select bind:value={metric} aria-label="Rank airports by"><option value="cancel">Cancellation rate · actual daily percent</option><option value="delay">Mean arrival delay · actual minutes</option><option value="volume">Flight records · change in percent</option></select></label>
   <label>Inspect day<select bind:value={day} aria-label="Inspect day">{#each days as d}<option value={d}>July {d}</option>{/each}</select></label>
-  <button onclick={()=>{airline='DL';day=21;airport='ATL';metric='cancel';hover=null;}}>Reset</button>
+  <button onclick={()=>{airline='DL';day=21;airport='ATL';hover=null;}}>Reset</button>
  </section>
  <div class="date-control"><button aria-label="Previous day" disabled={day===1} onclick={()=>day--}>←</button><input aria-label="Drag to inspect July date" type="range" min="1" max="31" step="1" bind:value={day}/><button aria-label="Next day" disabled={day===31} onclick={()=>day++}>→</button><strong>July {day}, 2024</strong></div>
  <div class="presets"><span>Jump to:</span>{#each [18,19,21,25,31] as d}<button class:chosen={day===d} onclick={()=>day=d}>Jul {d}{d===18?' · before':d===19?' · event':d===21?' · aftermath':''}</button>{/each}</div>
- <p class="scope"><strong>All-airport summary · </strong><strong>{names[airline]}</strong> · July {day}: {totals.flights.toLocaleString()} records · {fmt(rate(totals))}% cancelled. This summary retains all departure airports for the selected operator(s); it is not the 40-airport map total. The combined option includes only these five operators, not the national total. Five-operator selection follows the existing 2019 comparison group.</p>
- <p class="cohort-note"><strong>Map, airport selector and ranking: fixed FP1 list of 40 airports.</strong> Selected by full-year 2025 arrival + departure record volume, not the 2024 top 40. All July 2024 airport values are calculated from the original BTS records. This sample does not represent all airports or support conclusions about smaller airports. <strong>July {day}, selected 40:</strong> {cohortTotals.flights.toLocaleString()} records · {fmt(rate(cohortTotals))}% cancelled.</p>
+ <p class="scope"><strong>{names[airline]} · July {day}</strong> {totals.flights.toLocaleString()} flight records · {fmt(rate(totals))}% cancelled across selected airlines. The map shows a fixed sample of 40 airports. <a href={resolve('/#data-notes')}>About the data</a></p>
  <section class="panel">
-  <div class="section-heading"><div><p class="eyebrow">01 / ONE AIRPORT, THREE VISUAL CHANNELS</p><h2>Cancellations around the edge. Delay at the center.</h2></div><span>{names[airline]} · July {day}, 2024</span></div>
-  <p>The dark outer arc shows the percentage of recorded departures cancelled, filling clockwise from the top. Inner-circle color shows mean arrival delay among valid records; negative delay means early arrival. Inner-circle area shows mean daily records during July 1–18, fixed while you change dates.</p>
-  <p class="map-story-link"><a href={resolve('/?storyMonth=2024-07#story-mode-chart')}>Return to Story Mode at July 2024 →</a></p> <p class="help"><strong>Try it:</strong> Click an airport glyph to select its timeline. Hover or focus for exact values. Change the date or airline to update the map and readout together. Hover or focus an airport to highlight it and fade the others. Move away to restore all airports. Clicking only selects the timeline airport. Compare with the <a href={resolve('/airport-glyphs')}>other airport case studies</a>.</p>
-  <div class="glyph-key">
-   <div><h3>Outer arc = cancellation rate</h3><div class="ring-examples">{#each [0,25,50,100] as pct}<div><svg viewBox="0 0 48 48" width="48" height="48" role="img" aria-label={`${pct}% cancellation example`}><circle cx="24" cy="24" r="13" fill="#e9e4d5"/><circle cx="24" cy="24" r="18" fill="none" stroke="#d4dfdc" stroke-width="3"/><circle cx="24" cy="24" r="18" fill="none" stroke="#173e4c" stroke-width="3" stroke-dasharray={`${2*Math.PI*18*pct/100} ${2*Math.PI*18}`} transform="rotate(-90 24 24)"/></svg><span>{pct}%</span></div>{/each}</div></div>
-   <div><h3>Inner color = mean arrival delay</h3><div class="color-ramp"></div><div class="ramp-labels"><span>−180 min or earlier</span><span>0</span><span>180+ min late</span></div><p class="small">Gray center: fewer than 5 valid arrival-delay records, low reference traffic, or unavailable data. A full ring with a gray center can mean all flights were cancelled.</p></div>
-   <div><h3>Inner area = pre-event traffic</h3><p class="small">More records per day → larger inner circle. Scale stays the same across dates and airlines; minimum visible radius 3 px. A dashed gray ring indicates insufficient cancellation-rate data, not 0% cancellation.</p></div>
-  </div>
+  <div class="section-heading"><div><p class="eyebrow">01 / AIRPORT GLYPH MAP</p><h2>Airport patterns at a glance.</h2></div><span>{names[airline]} · July {day}, 2024</span></div>
+  <p>Same map key as above. Select an airport to follow it below; hover to inspect values.</p>
+  <p class="map-story-link"><a href={resolve('/?storyMonth=2024-07#story-mode-chart')}>Return to Story Mode →</a></p>
   <div class="glyph-map-scroll"><svg class="glyph-map" viewBox="0 0 900 510" role="group" aria-label="Airport glyph map: outer arcs show cancellation rate and inner colors show arrival delay">
    <rect width="900" height="510" fill="#edf3f2"/>
    {#each statePaths as d}<path {d} fill="#fcfcf8" stroke="#bdcecc" stroke-width=".7"/>{/each}
@@ -101,15 +89,14 @@
     </g>
    {/each}
    {#each plotted.filter(a=>a.code===airport||a.code===hover) as a}{@const p=position(a)!}<text x={p[0]+ringRadius(a.code)+7} y={p[1]-5} class="airport-label">{a.code}</text>{/each}
-   <text x="30" y="490" class="map-note">Fixed FP1 airport list · Hawaii shown as an inset</text>
+   <text x="30" y="490" class="map-note">Fixed 40-airport sample · Hawaii shown as an inset</text>
   </svg></div>
-  <p class="small">Cancellation rate uses all recorded departures; mean arrival delay uses valid arrival-delay records only. A low delay does not mean cancelled journeys experienced good service. Ring angle is a percentage, not the absolute number of cancellations. Color is fixed at −180 to +180 minutes, with values outside that range saturated.</p>
   <aside class="airport-card" aria-live="polite"><div><p class="eyebrow">{hover?'GLYPH PREVIEW':'SELECTED AIRPORT'}</p><h3>{active.code} · {active.city||active.name}</h3><p>{active.name}</p><p class="small">Timeline selection: {airport}. Before-event records/day: {fmt(b.flights/18)}.</p></div><div class="measure-card"><span>Outer arc · cancellation rate</span><div class="big">{fmt(rate(c))}<small>%</small></div><p>{c.cancelled.toLocaleString()} cancelled / {c.flights.toLocaleString()} records<br/>July 1–18 reference: {fmt(rate(b))}%</p></div><div class="measure-card"><span>Inner color · mean arrival delay</span><div class="big delay-number">{fmt(delay(c))} <small>min</small></div><p>{c.arrival_count.toLocaleString()} valid arrival-delay records<br/>July 1–18 reference: {fmt(delay(b))} min</p></div></aside>
   {#if unmapped.length}<details><summary>{unmapped.length} airports outside the map projection — still included in totals</summary><div class="presets">{#each unmapped as a}<button onclick={()=>{airport=a.code;hover=null;}}>{a.code} · {a.city}</button>{/each}</div></details>{/if}
  </section>
  <section class="panel">
   <div class="section-heading"><div><p class="eyebrow">02 / FOLLOW THE SAME AIRPORT THROUGH TIME</p><h2>{airport} · {selected.city||selected.name}</h2></div><label>Airport<select bind:value={airport} aria-label="Timeline airport">{#each airports as a}<option value={a.code}>{a.code} · {a.city||a.name}</option>{/each}</select></label></div>
-  <p>The upper chart shows cancellations divided by all recorded departures. The lower chart shows mean arrival delay only among these departures with valid arrival-delay values. Cancelled flights generally have no arrival-delay value.</p><p class="help"><strong>Try it:</strong> Press and drag anywhere in the plot to inspect a day. Use Left/Right arrow keys when the plot is focused. The date control, map colors and readout stay synchronized.</p>
+  <p class="help">Drag the timeline or use the date control; the map and airport readout follow.</p>
   <div class="chart-scroll"><svg bind:this={svg} class="timeline" viewBox="0 0 830 455" role="slider" aria-label="Linked airport timeline date cursor" aria-valuemin="1" aria-valuemax="31" aria-valuenow={day} aria-valuetext={`July ${day}`} tabindex="0" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={()=>{dragging=false;cursor=null;}} onkeydown={key}>
    <rect x={x(19)-12} y="42" width={7*24} height="369" fill="#f4e4d4"/><text x={x(19)} y="25" class="axis">Jul 19–25 · event context</text>
    <text x="65" y="48" class="axis-title">Cancelled / recorded departures (%)</text>
@@ -127,10 +114,9 @@
    {#if delay(now)!==null}<circle cx={x(day)} cy={yd(delay(now)!)} r="5" fill="#167e78" stroke="white"/>{/if}
   </svg></div>
   <div class="readout" aria-live="polite"><strong>{airport} · July {day} · {names[airline]}</strong><span>{now.flights.toLocaleString()} records · {now.cancelled.toLocaleString()} cancelled · {fmt(rate(now))}% cancellation rate · {fmt(delay(now))} min mean arrival delay</span></div>
-  <p class="small">Dashed teal line: pooled July 1–18 cancellation rate. This is a reference, not a recovery threshold. Peach band: July 19–25 context window, not proof of event attribution. Timeline scales depend on the selected airport; cancellation scale stays 0–100%.</p>
  </section>
- <section class="panel"><p class="eyebrow">03 / CHECK THE AIRPORTS BEHIND THE COLORS</p><h2>FP1 airport comparison</h2><p>Top 10 eligible airports from the fixed FP1 list, sorted by {metricLabel.toLowerCase()} on July {day}. The ranking selector changes this table only; glyph encodings remain unchanged. This compares rates, mean delays or changes, not total affected passengers. Airports require at least 5 records today and 5/day in the reference period; delay rankings also require 5 valid arrival-delay records today.</p><div class="table-scroll"><table><thead><tr><th>Airport</th><th>Today's records</th><th>Cancelled</th><th>{metric==='cancel'?'Cancellation rate (%)':metric==='delay'?'Mean delay (min)':`Change (${unit})`}</th><th>Reference records/day</th></tr></thead><tbody>{#each ranking as a}<tr class:selected={airport===a.code}><td><button onclick={()=>{airport=a.code;hover=null;}}>{a.code} · {a.city}</button></td><td>{current.get(a.code)!.flights.toLocaleString()}</td><td>{fmt(rate(current.get(a.code)!))}%</td><td>{(metric==='cancel'?fmt(value(a.code)):signed(value(a.code)))}</td><td>{fmt(base.get(a.code)!.flights/18)}</td></tr>{/each}</tbody></table></div>{#if ranking.length===0}<p>No airports meet the sample criteria for this selection.</p>{/if}</section>
- <details class="panel"><summary>Data, comparison choices and limitations</summary><p>Airport sample: the exact 40-airport list used in FP1, selected by 2025 full-year arrivals + departures. This is a retrospective fixed sample, not a 2024 ranking or a representative sample of small airports. Map, airport dropdown and ranking use this same list. The top all-airport summary intentionally retains all airports. Flight data: cached official BTS July 2024 reporting-carrier file. Each record is assigned once to its scheduled origin airport. The five reporting operators are WN, DL, AA, OO and UA; affiliates are not merged into brand networks. Missing records are not zero-delay flights.</p><p>Reference: pooled July 1–18 cancellation and delay statistics; flight volume uses reference total / 18. Weekday mix, holidays, weather and schedule differences are not adjusted. A map hotspot is a descriptive pattern, not a statistical clustering test or causal estimate. A large circle means more baseline records, not more passengers or more airport capacity.</p><p>Arrival means use sums and valid counts, never averages of averages. Selecting a departure airport describes the arrival outcomes of flights scheduled to leave it; it does not describe all flights arriving at that airport. Non-cancelled counts include diversions.</p><p>Coordinates are current reference locations joined by IATA code; historic relocation is not analyzed. Airports outside the Albers USA projection remain in the dropdown, tables and totals. No raw individual-flight records are sent to the browser.</p><p>Validation: all 155 airline-day totals reconcile against the existing CrowdStrike data for records, cancellations, diversions, arrival-delay sums/counts and ≥15-minute delays.</p><p><a href={source.meta.raw_source}>BTS flight source</a> · <a href={source.meta.coordinate_source}>Airport coordinate reference</a> · <a href={source.meta.geometry_source}>US state geometry</a> · <a href={resolve('/crowdstrike')}>Unchanged original CrowdStrike case</a></p></details>
+
+
  <footer>Local spatial-analysis draft · Existing four-event website preserved · No deployment</footer>
 </main>
 
