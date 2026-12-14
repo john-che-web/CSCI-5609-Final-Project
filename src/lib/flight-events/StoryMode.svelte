@@ -530,7 +530,7 @@ function toggleCameraMode() {
 	.visualization-expand-button{align-self:flex-start;margin:0 0 8px;border:1px solid #177b74;border-radius:3px;padding:9px 13px;background:#e7eee5;color:#173e4c;font:700 11px Arial;letter-spacing:.3px;cursor:pointer}
 	.visualization-expand-button:hover{background:#d8e8dc}
 	.visualization-expand-button:focus-visible,.visualization-focus-toolbar button:focus-visible{outline:3px solid #d49b5a;outline-offset:2px}
-	.story-mode-visualization{min-width:0}
+	.story-mode-visualization{position:relative;min-width:0}
 	.visualization-focus-toolbar{display:none}
 	.visualization-focus-upper{display:contents}
 	.visualization-resize-area{display:contents}
@@ -565,7 +565,7 @@ function toggleCameraMode() {
 	.story-mode-visualization.expanded .story-mode-chart-wrap svg{height:100%;min-height:0}
 	@media(max-width:700px){.story-mode-visualization.expanded{padding:10px;gap:7px}.visualization-focus-toolbar strong{font-size:17px}.visualization-focus-toolbar span{font-size:10px}.story-mode-visualization.expanded .visualization-focus-upper{gap:7px}.story-mode-visualization.expanded .visualization-focus-controls{flex-basis:118px}.visualization-focus-controls button{font-size:9px;padding:7px 3px}.story-mode-visualization.expanded .visualization-pane-divider{flex-basis:14px}.story-mode-visualization.expanded .story-mode-chart-wrap{overflow-x:auto}.story-mode-visualization.expanded .story-mode-chart-wrap svg{height:100%;min-width:760px}}
 	.axis-date{font-size:18px !important;font-weight:700}
-	.story-mode-visualization{display:flex;flex-direction:column;min-width:0;padding:12px;background:#a9def5;border-radius:6px}
+	.story-mode-visualization{position:relative;display:flex;flex-direction:column;min-width:0;padding:12px;background:#a9def5;border-radius:6px}
 	.story-mode-visualization .visualization-resize-area{display:flex;flex:0 0 800px;min-height:800px;flex-direction:column}
 	.story-mode-visualization .visualization-focus-upper{display:flex;flex:0 0 var(--three-d-pane);min-height:0;gap:12px}
 	.story-mode-visualization .visualization-focus-controls{display:flex;flex:0 0 150px;flex-direction:column;gap:6px;min-width:0;overflow-y:auto;padding:10px 8px 10px 10px;background:transparent;border:1px solid transparent;border-radius:6px;box-shadow:none}

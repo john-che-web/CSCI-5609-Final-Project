@@ -138,6 +138,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	const runwaySurfaceY = -0.52;
 	const runwayPlaneY = runwaySurfaceY - aircraftGroundOffset + 0.45;
 	const groundSurfaceY = -1.08;
+	const cameraAircraftClearance = 0.35;
 	const flightLaneX = 36;
 	const pitchDeadband = THREE.MathUtils.degToRad(2.5);
 	const pitchGain = 1.35;
@@ -1361,7 +1362,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			Math.sin(elevation) * radius,
 			Math.cos(baseAzimuth + cameraOrbitYaw) * horizontalRadius
 		));
-		orbitPosition.y = Math.max(groundSurfaceY + 0.15, orbitPosition.y);
+		orbitPosition.y = Math.max(groundSurfaceY + 0.15, displayedPlaneY + cameraAircraftClearance, orbitPosition.y);
 		return orbitPosition;
 	}
 
