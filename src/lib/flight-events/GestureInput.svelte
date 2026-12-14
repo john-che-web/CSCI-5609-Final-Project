@@ -3,6 +3,7 @@
 
 	type GestureName =
 		| 'tapPlane'
+		| 'pause'
 		| 'orbit'
 		| 'zoom'
 		| 'speedSlower'
@@ -33,15 +34,22 @@
 	let previousPose = '';
 	let previousPoint: { x: number; y: number } | undefined;
 	let smoothedPoint: { x: number; y: number } | undefined;
-	let previousPinchDistance: number | undefined;
 	let dwellPose = '';
 	let dwellStartedAt = 0;
 	let dwellActionTriggered = false;
+	let openPalmHoldStartedAt = 0;
+	let openPalmLastSeenAt = 0;
+	let openPalmTriggered = false;
 	let scrubEngaged = false;
-	let pinchStartedAt = 0;
-	let pinchEngaged = false;
+	let zoomEngaged = false;
+	let orbitStartedAt = 0;
+	let orbitArmed = false;
+	let orbitAnchor: { x: number; y: number } | undefined;
+	let lastOrbitOffset = { x: 0, y: 0 };
+	let gestureState = $state('');
 	let lastFrameTime = 0;
 	const gestureDwellMs = 1000;
+	const openPalmReleaseGraceMs = 220;
 
 	function emit(name: GestureName, payload: Omit<GestureEvent, 'name'> = {}): void {
 		onGesture({ name, ...payload });
@@ -99,7 +107,7 @@
 	function classifyHand(landmarks: Landmark[]): {
 		pose: string;
 		index: Landmark;
-		pinchDistance: number;
+		controlPoint: { x: number; y: number };
 		oneFinger: boolean;
 		twoFinger: boolean;
 		threeFinger: boolean;
@@ -112,10 +120,15 @@
 		const thumbOpen = distance(landmarks[4], landmarks[5]) > distance(landmarks[3], landmarks[5]) * 1.12;
 		const openCount = [thumbOpen, indexOpen, middleOpen, ringOpen, pinkyOpen].filter(Boolean).length;
 		const pose = openCount === 5 ? 'open' : openCount === 0 ? 'fist' : `${Number(thumbOpen)}${Number(indexOpen)}${Number(middleOpen)}${Number(ringOpen)}${Number(pinkyOpen)}`;
+		const palm = [landmarks[0], landmarks[5], landmarks[9], landmarks[13], landmarks[17]];
+		const controlPoint = {
+			x: palm.reduce((sum, landmark) => sum + landmark.x, 0) / palm.length,
+			y: palm.reduce((sum, landmark) => sum + landmark.y, 0) / palm.length
+		};
 		return {
 			pose,
 			index: landmarks[8],
-			pinchDistance: distance(landmarks[4], landmarks[8]),
+			controlPoint,
 			oneFinger: indexOpen && !middleOpen && !ringOpen && !pinkyOpen,
 			twoFinger: indexOpen && middleOpen && !ringOpen && !pinkyOpen,
 			threeFinger: indexOpen && middleOpen && ringOpen && !pinkyOpen,
@@ -129,61 +142,93 @@
 		const poseChanged = hand.pose !== previousPose;
 		const currentPoint = smoothedPoint = smoothedPoint
 			? {
-				x: smoothedPoint.x * 0.8 + hand.index.x * 0.2,
-				y: smoothedPoint.y * 0.8 + hand.index.y * 0.2
+				x: smoothedPoint.x * 0.8 + hand.controlPoint.x * 0.2,
+				y: smoothedPoint.y * 0.8 + hand.controlPoint.y * 0.2
 			}
-			: { x: hand.index.x, y: hand.index.y };
+			: { ...hand.controlPoint };
 
 		if (poseChanged) {
 			previousPose = hand.pose;
 			previousPoint = { ...currentPoint };
-			previousPinchDistance = hand.pinchDistance;
 			dwellPose = hand.pose;
 			dwellStartedAt = timestamp;
 			dwellActionTriggered = false;
 			scrubEngaged = false;
+			zoomEngaged = false;
+			orbitStartedAt = hand.oneFinger ? timestamp : 0;
+			orbitArmed = false;
+			orbitAnchor = undefined;
+			lastOrbitOffset = { x: 0, y: 0 };
+			gestureState = hand.oneFinger ? 'Hold still to engage orbit' : '';
 		}
 
 		const dwellComplete = dwellPose === hand.pose && timestamp - dwellStartedAt >= gestureDwellMs;
-		if (dwellComplete && !dwellActionTriggered && hand.pose === 'open') {
-			emit('tapPlane');
-			dwellActionTriggered = true;
-		}
 		if (dwellComplete && !dwellActionTriggered && hand.pose === 'fist') {
 			emit('resetTimeline');
 			dwellActionTriggered = true;
+		}
+
+		if (hand.pose === 'open') {
+			if (!openPalmHoldStartedAt || timestamp - openPalmLastSeenAt > openPalmReleaseGraceMs) {
+				openPalmHoldStartedAt = timestamp;
+				openPalmTriggered = false;
+			}
+			openPalmLastSeenAt = timestamp;
+			if (!openPalmTriggered && timestamp - openPalmHoldStartedAt >= gestureDwellMs) {
+				emit('tapPlane');
+				openPalmTriggered = true;
+			}
+		} else if (openPalmLastSeenAt && timestamp - openPalmLastSeenAt > openPalmReleaseGraceMs) {
+			openPalmHoldStartedAt = 0;
+			openPalmLastSeenAt = 0;
+			openPalmTriggered = false;
 		}
 		if (hand.twoFinger && dwellComplete && !scrubEngaged) {
 			scrubEngaged = true;
 			previousPoint = { ...currentPoint };
 		}
 
-		if (hand.oneFinger && previousPoint && !poseChanged) {
-			const deltaX = currentPoint.x - previousPoint.x;
+		if (hand.threeFinger && dwellComplete && !zoomEngaged) {
+			zoomEngaged = true;
+			previousPoint = { ...currentPoint };
+		}
+
+		if (hand.threeFinger && zoomEngaged && previousPoint && !poseChanged) {
 			const deltaY = currentPoint.y - previousPoint.y;
-			if (Math.hypot(deltaX, deltaY) > 0.012) emit('orbit', { x: deltaX, y: deltaY });
+			if (Math.abs(deltaY) > 0.012) emit('zoom', { delta: -deltaY });
+		}
+
+		if (hand.oneFinger) {
+			if (!orbitArmed) gestureState = 'Hold still to engage orbit';
+			if (!orbitArmed && orbitStartedAt && timestamp - orbitStartedAt >= gestureDwellMs) {
+				orbitArmed = true;
+				orbitAnchor = { ...currentPoint };
+				lastOrbitOffset = { x: 0, y: 0 };
+				emit('pause');
+				gestureState = 'Orbit ready';
+			}
+			if (orbitArmed && orbitAnchor && !poseChanged) {
+				gestureState = 'Orbit active';
+				const rawOffset = {
+					x: Math.max(-0.22, Math.min(0.22, currentPoint.x - orbitAnchor.x)),
+					y: Math.max(-0.18, Math.min(0.18, currentPoint.y - orbitAnchor.y))
+				};
+				const targetOffset = {
+					x: Math.abs(rawOffset.x) < 0.035 ? 0 : rawOffset.x,
+					y: Math.abs(rawOffset.y) < 0.035 ? 0 : rawOffset.y
+				};
+				const correction = {
+					x: targetOffset.x - lastOrbitOffset.x,
+					y: targetOffset.y - lastOrbitOffset.y
+				};
+				if (Math.hypot(correction.x, correction.y) > 0.004) emit('orbit', correction);
+				lastOrbitOffset = targetOffset;
+			}
 		}
 
 		if (hand.twoFinger && scrubEngaged && previousPoint) {
 			const deltaX = currentPoint.x - previousPoint.x;
 			if (Math.abs(deltaX) > 0.012) emit('scrub', { delta: deltaX });
-		}
-
-		const pinchDetected = hand.pinchDistance < 0.14;
-		if (pinchDetected && !pinchStartedAt) {
-			pinchStartedAt = timestamp;
-			pinchEngaged = false;
-		} else if (pinchDetected && !pinchEngaged && timestamp - pinchStartedAt >= gestureDwellMs) {
-			pinchEngaged = true;
-			previousPinchDistance = hand.pinchDistance;
-		} else if (pinchDetected && pinchEngaged && previousPinchDistance !== undefined) {
-			const pinchDelta = hand.pinchDistance - previousPinchDistance;
-			if (Math.abs(pinchDelta) > 0.012) emit('zoom', { delta: pinchDelta });
-			previousPinchDistance = hand.pinchDistance;
-		} else if (!pinchDetected) {
-			pinchStartedAt = 0;
-			pinchEngaged = false;
-			previousPinchDistance = hand.pinchDistance;
 		}
 
 		previousPoint = { ...currentPoint };
@@ -243,7 +288,11 @@
 				const result = landmarker.detectForVideo(video, timestamp);
 				const landmarks = result.landmarks?.[0] as Landmark[] | undefined;
 				drawHandSkeleton(landmarks);
-				if (landmarks) recognize(landmarks, timestamp);
+				if (landmarks) {
+					if (gestureState === 'No hand detected') gestureState = '';
+					recognize(landmarks, timestamp);
+				}
+				else gestureState = 'No hand detected';
 				lastFrameTime = timestamp;
 			} catch (error) {
 				statusMessage = error instanceof Error ? error.message : 'Hand tracking stopped. Manual controls remain active.';
@@ -263,13 +312,19 @@
 		previousPose = '';
 		previousPoint = undefined;
 		smoothedPoint = undefined;
-		previousPinchDistance = undefined;
 		dwellPose = '';
 		dwellStartedAt = 0;
 		dwellActionTriggered = false;
+		openPalmHoldStartedAt = 0;
+		openPalmLastSeenAt = 0;
+		openPalmTriggered = false;
 		scrubEngaged = false;
-		pinchStartedAt = 0;
-		pinchEngaged = false;
+		zoomEngaged = false;
+		orbitStartedAt = 0;
+		orbitArmed = false;
+		orbitAnchor = undefined;
+		lastOrbitOffset = { x: 0, y: 0 };
+		gestureState = '';
 	}
 
 	$effect(() => {
@@ -290,16 +345,17 @@
 		<video bind:this={video} class="gesture-camera" muted playsinline aria-label="Live camera preview for gesture input"></video>
 		<canvas bind:this={skeletonCanvas} class="gesture-skeleton" aria-hidden="true"></canvas>
 		<span class="gesture-camera-label">Gesture camera</span>
+		{#if gestureState}<span class="gesture-state" aria-live="polite">{gestureState}</span>{/if}
 	</div>
 	{#if enabled && showTips}
 		<div class="gesture-help" role="region" aria-label="Gesture instructions">
 			<strong>Gestures</strong>
 			<ul>
-				<li>Open palm, 1 sec: play/pause</li>
-				<li>Two fingers, 1 sec + horizontal move: scrub</li>
-				<li>Fist, 1 sec: reset</li>
-				<li>One finger: orbit above the aircraft</li>
-				<li>Pinch, 1 sec + open/close: zoom</li>
+				<li>Open palm, hold 1 sec: start/play; release and re-form</li>
+				<li>Index finger, hold 1 sec: stop; then move your palm to orbit</li>
+				<li>Two fingers, hold 1 sec + move horizontally: scrub</li>
+				<li>Three fingers, hold 1 sec + move vertically: zoom up/down</li>
+				<li>Fist, hold 1 sec: reset story and rear view</li>
 			</ul>
 		</div>
 	{/if}
@@ -312,6 +368,7 @@
 	.gesture-camera{display:block;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.92}
 	.gesture-skeleton{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);pointer-events:none}
 	.gesture-camera-label{position:absolute;top:5px;left:6px;padding:2px 5px;border-radius:3px;background:rgba(6,43,61,.78);color:#f7fbff;font:700 9px Arial;letter-spacing:.3px}
+	.gesture-state{position:absolute;top:5px;right:6px;padding:2px 5px;border-radius:3px;background:rgba(255,255,255,.78);color:#062b3d;font:700 9px Arial;letter-spacing:.15px}
 	.gesture-help{margin-top:8px;padding:9px 10px;border:1px solid rgba(6,43,61,.72);border-radius:6px;background:transparent;box-shadow:none;color:#062b3d;font:10px/1.35 Arial}
 	.gesture-help strong{display:block;margin-bottom:5px;color:#062b3d;font-size:11px}
 	.gesture-help ul{display:grid;gap:4px;margin:0;padding-left:15px}

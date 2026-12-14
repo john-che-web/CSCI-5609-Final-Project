@@ -27,6 +27,8 @@
 
 	let section: HTMLElement;
 	let chartScroller: HTMLElement;
+	let planeElement: SVGGElement;
+	let chartResizeObserver: ResizeObserver | undefined;
 	let timelineProgress = $state(0);
 	let playbackProgress = $state(0);
 	let planeProgress = $state(0);
@@ -126,8 +128,10 @@
 	const angle = $derived(Math.atan2(y(planeNext.normalized ?? planePoint.normalized ?? 100) - y(planePrevious.normalized ?? planePoint.normalized ?? 100), x(Math.min(timeline.length - 1, planeIndex + 1)) - x(Math.max(0, planeIndex - 1))) * (180 / Math.PI));
 	function togglePlayback() {
 		if (reducedMotion) return;
-		playing = !playing;
+		const shouldPlay = !playing;
+		playing = shouldPlay;
 		if (playing && playbackProgress >= 1) playbackProgress = 0;
+		if (playing) scrollToPlane(Math.round(graphProgressFromFlightProgress(playbackProgress) * (timeline.length - 1)));
 	}
 
 	function stepStory(direction: -1 | 1) {
@@ -153,6 +157,7 @@
 		function handleGesture(event: { name: string; x?: number; y?: number; delta?: number }): void {
 		switch (event.name) {
 			case 'tapPlane': togglePlayback(); break;
+			case 'pause': playing = false; break;
 			case 'orbit': gestureOrbitX += event.x ?? 0; gestureOrbitY += event.y ?? 0; break;
 			case 'zoom': gestureZoomDelta += event.delta ?? 0; break;
 			case 'speedSlower': adjustPlaybackRate(-1); break;
@@ -255,8 +260,20 @@ function toggleCameraMode() {
 
 	function alignChartToPlane(index: number) {
 		if (!chartScroller) return;
-		const target = x(index) - chartScroller.clientWidth / 2;
-		chartScroller.scrollLeft = Math.max(0, target);
+		const scrollerRect = chartScroller.getBoundingClientRect();
+		const planeRect = planeElement?.getBoundingClientRect();
+		const planeCenter = planeRect
+			? planeRect.left + planeRect.width / 2 - scrollerRect.left + chartScroller.scrollLeft
+			: x(index);
+		const target = planeCenter - chartScroller.clientWidth / 2;
+		const maxScrollLeft = Math.max(0, chartScroller.scrollWidth - chartScroller.clientWidth);
+		chartScroller.scrollLeft = Math.min(maxScrollLeft, Math.max(0, target));
+	}
+
+	function followPlaneAfterRender(index: number) {
+		requestAnimationFrame(() => {
+			if (playing) alignChartToPlane(planeIndex);
+		});
 	}
 
 	function scrollToPlane(index: number) {
@@ -286,7 +303,9 @@ function toggleCameraMode() {
 			playbackProgress = Math.min(1, playbackProgress + ((timestamp - lastFrame) * playbackRate) / (flightTiming.totalSeconds * 1000));
 			timelineProgress = playbackProgress;
 			planeProgress = playbackProgress;
-			alignChartToPlane(Math.round(playbackProgress * (timeline.length - 1)));
+			const graphIndex = Math.round(graphProgressFromFlightProgress(playbackProgress) * (timeline.length - 1));
+			alignChartToPlane(graphIndex);
+			followPlaneAfterRender(graphIndex);
 			lastFrame = timestamp;
 			if (playbackProgress >= 1) playing = false;
 		} else {
@@ -322,12 +341,20 @@ function toggleCameraMode() {
 		onMotionChange();
 		motionQuery.addEventListener('change', onMotionChange);
 		window.addEventListener('keydown', onKeydown);
+		if (chartScroller) {
+			chartResizeObserver = new ResizeObserver(() => {
+				if (playing) alignChartToPlane(planeIndex);
+			});
+			chartResizeObserver.observe(chartScroller);
+		}
 		startAnimation();
 		return () => {
 			if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
 			animationFrame = undefined;
 			motionQuery.removeEventListener('change', onMotionChange);
 			window.removeEventListener('keydown', onKeydown);
+			chartResizeObserver?.disconnect();
+			chartResizeObserver = undefined;
 			document.body.style.overflow = '';
 		};
 	});
@@ -335,24 +362,9 @@ function toggleCameraMode() {
 
 <section bind:this={section} id="story-mode-chart" class="story-mode-stage" aria-label="Continuous airline disruption timeline">
 	<div class="story-mode-sticky">
-		<div class="story-mode-heading">
-			<div>
-				<p class="eyebrow">STORY MODE / 2000–2025</p>
-				<h3>One timeline. Four disruptions. Uneven recovery.</h3>
-				<p>
-					Explore {storyMetrics[metric].label.toLowerCase()} for {storyAirlineNames[selection]}.
-					Each event’s pre-event reference equals 100%.
-				</p>
-			</div>
-			<div class="story-mode-readout" aria-live="polite">
-				<strong>{date(current.month)}</strong>
-				<span>{current.normalized === null ? 'No comparable data' : `${current.normalized.toFixed(1)}% of baseline`}</span>
-				<small>{rawValue(current)} raw · {currentEvent.label} baseline</small>
-				<span class="plane-palette"><i style={`background:${planePalette.main}`}></i>{storyAirlineNames[selection]} aircraft palette</span>
-			</div>
+<div class="story-mode-heading">
+			<h3>Story Mode</h3>
 		</div>
-
-		<p id="story-mode-explanation" class="story-mode-description">{storyMetrics[metric].description} Each event baseline equals 100%; scroll or use the controls to move through time.</p>
 		<details class="story-mode-details">
 			<summary>About view</summary>
 			<p>Story Mode synchronizes the aircraft's position in the 3D scene with the selected measure and time point in the 2D timeline; the aircraft represents movement through the timeline, not a literal airport-to-airport route. The normalized value expresses the selected measure as a percentage of the relevant event baseline, where 100% is baseline, while the raw value shows the recorded count or rate behind that percentage.</p>
@@ -399,8 +411,6 @@ function toggleCameraMode() {
 	<div class="gesture-control-group">
 	<button type="button" onclick={() => gestureTipsVisible = !gestureTipsVisible} aria-pressed={gestureTipsVisible}>Gesture tips: {gestureTipsVisible ? 'On' : 'Off'}</button>
 	<button type="button" onclick={() => dispatch({ type: 'togglePlayback' })} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} timeline</button>
-					<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: -1 })}>Previous</button>
-					<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: 1 })}>Next</button>
 					<button type="button" onclick={() => dispatch({ type: 'resetStory' })}>Reset</button>
 					<div class="visualization-focus-speed">
 						<button type="button" onclick={() => dispatch({ type: 'adjustPlaybackRate', direction: -1 })} disabled={playbackRate === 0.125} aria-label="Halve timeline speed">Slower</button>
@@ -416,6 +426,7 @@ function toggleCameraMode() {
 				<FlightChaseScene
 						progress={currentProgress}
 						timelineLength={timeline.length}
+						timelineMonths={data.months}
 						eventMarkers={eventMarkers}
 						normalizedSeries={normalizedSeries}
 						dateLabel={date(current.month)}
@@ -444,7 +455,7 @@ function toggleCameraMode() {
 			</button>
 
 			<div bind:this={chartScroller} class="story-mode-chart-wrap">
-			<svg viewBox={`0 0 ${svgWidth} 390`} width={svgWidth} role="img" aria-describedby="story-mode-explanation" aria-label={`${storyMetrics[metric].label} timeline with event markers`}>
+			<svg viewBox={`0 0 ${svgWidth} 390`} width={svgWidth} role="img" aria-label={`${storyMetrics[metric].label} timeline with event markers`}>
 				<defs>
 					<linearGradient id="chart-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#142f42" /><stop offset="100%" stop-color="#244d5a" /></linearGradient>
 					<linearGradient id="line-sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#087e7a" /><stop offset="50%" stop-color="#173e4c" /><stop offset="100%" stop-color="#0b6f77" /></linearGradient>
@@ -482,7 +493,7 @@ function toggleCameraMode() {
 					<path d="M-4 1 L-17 14 L-11 11 L4 2 Z" />
 					<path d="M-17 1 L-25 -8 L-21 -6 L-12 1 Z" /><path d="M-20 1 L-23 -12 L-19 -8 L-14 1 Z" /><ellipse cx="-7" cy="4" rx="3.2" ry="1.4" /><ellipse cx="1" cy="3" rx="3.2" ry="1.4" />
 				</g>
-				<g transform={`translate(${planeX} ${planeY}) rotate(${angle}) scale(2.1 1.55)`} class="plane" style={planeStyle} aria-hidden="true">
+				<g bind:this={planeElement} transform={`translate(${planeX} ${planeY}) rotate(${angle}) scale(2.1 1.55)`} class="plane" style={planeStyle} aria-hidden="true">
 					<path d="M-31 1 C-20 0 -8 0 8 0 L27 -3 L15 3 C3 4 -16 4 -31 2 Z" /><path d="M-4 1 L-17 14 L-11 11 L4 2 Z" /><path d="M-17 1 L-25 -8 L-21 -6 L-12 1 Z" /><path d="M-20 1 L-23 -12 L-19 -8 L-14 1 Z" /><ellipse cx="-7" cy="4" rx="3.2" ry="1.4" /><ellipse cx="1" cy="3" rx="3.2" ry="1.4" />
 				</g>
 				<circle cx={planeX} cy={planeY} r="5" class="plane-point" />

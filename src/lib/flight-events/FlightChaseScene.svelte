@@ -12,6 +12,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	let {
 		progress = 0,
 		timelineLength = 1,
+		timelineMonths = [],
 		eventMarkers = [],
 		normalizedSeries = [],
 		dateLabel = '',
@@ -36,6 +37,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	}: {
 		progress?: number;
 		timelineLength?: number;
+		timelineMonths?: readonly string[];
 		eventMarkers?: EventMarker[];
 		normalizedSeries?: Array<number | null>;
 		dateLabel?: string;
@@ -1158,7 +1160,26 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			{ type: 1, flock: 'right', x: 6.8, y: 4.4, z: -58, start: flightPhases.graphBegins + 0.12, end: flightPhases.graphBegins + 0.52 },
 			{ type: 1, flock: 'right', x: 8.4, y: 4.8, z: -64, start: flightPhases.graphBegins + 0.16, end: flightPhases.graphBegins + 0.58 }
 		];
-		for (const placement of birdPlacements) {
+		const march2018Index = timelineMonths.indexOf('2018-03');
+		const march2018Phase = march2018Index >= 0
+			? flightPhases.graphBegins + (march2018Index / Math.max(1, timelineLength - 1)) * (flightPhases.graphEnds - flightPhases.graphBegins)
+			: undefined;
+		const graphBeginsZ = worldZ(flightPhases.graphBegins);
+		const march2018BirdPlacements = march2018Phase === undefined
+			? []
+			: birdPlacements.map((placement) => {
+				const startOffset = placement.start - flightPhases.graphBegins;
+				const endOffset = placement.end - flightPhases.graphBegins;
+				const compactStart = march2018Phase - 0.04 + (startOffset - 0.06) * 0.16;
+				const compactEnd = march2018Phase - 0.04 + (endOffset - 0.06) * 0.16;
+				return {
+					...placement,
+					z: worldZ(march2018Phase) + (placement.z - graphBeginsZ),
+					start: compactStart,
+					end: compactEnd
+				};
+			});
+		for (const placement of [...birdPlacements, ...march2018BirdPlacements]) {
 			const bird = makeBird();
 			bird.userData.asset = migratoryBirdAssets[placement.type === 1 ? 1 : 0];
 			bird.position.set(flightLaneX + placement.x, placement.y, placement.z);
