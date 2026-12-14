@@ -35,6 +35,7 @@
 	let metric = $state<StoryMetric>('recovery');
 	let playbackRate = $state(1);
 	let cameraModeEnabled = $state(false);
+	let gestureTipsVisible = $state(false);
 	let gestureOrbitX = $state(0);
 	let gestureOrbitY = $state(0);
 	let gestureZoomDelta = $state(0);
@@ -161,7 +162,7 @@
 			case 'rearView': resetSceneCamera(); break;
 			case 'expand': if (!visualizationExpanded) setVisualizationExpanded(true); break;
 			case 'collapse': if (visualizationExpanded) setVisualizationExpanded(false); break;
-			case 'resetTimeline': resetStory(); break;
+			case 'resetTimeline': resetStory(); resetSceneCamera(); break;
 		}
 	}
 function toggleCameraMode() {
@@ -355,20 +356,6 @@ function toggleCameraMode() {
 		<details class="story-mode-details">
 			<summary>About view</summary>
 			<p>Story Mode synchronizes the aircraft's position in the 3D scene with the selected measure and time point in the 2D timeline; the aircraft represents movement through the timeline, not a literal airport-to-airport route. The normalized value expresses the selected measure as a percentage of the relevant event baseline, where 100% is baseline, while the raw value shows the recorded count or rate behind that percentage.</p>
-			<p>When Gesture input is enabled:</p>
-			<ul class="gesture-description">
-				<li><strong>Index tap:</strong> play/pause</li>
-				<li><strong>Index drag:</strong> camera orbit</li>
-				<li><strong>Thumb/index pinch:</strong> zoom</li>
-				<li><strong>Two-finger movement:</strong> timeline scrubbing</li>
-				<li><strong>Two-finger tap:</strong> tooltip review</li>
-				<li><strong>Double tap with index finger on the left/right side:</strong> slower/faster playback</li>
-				<li><strong>Three-finger tap:</strong> rear-view camera reset</li>
-				<li><strong>Open palm:</strong> expand visualization</li>
-				<li><strong>Closed fist:</strong> collapse visualization</li>
-				<li><strong>Raised pinky:</strong> reset timeline</li>
-			</ul>
-			<p>Manual buttons remain available as a fallback.</p>
 			<ul>
 				<li><strong>Airline:</strong> Selects the airline or combined airline view represented by the aircraft and chart.</li>
 				<li><strong>Measure:</strong> Selects the flight measure used by both synchronized visualizations.</li>
@@ -395,7 +382,7 @@ function toggleCameraMode() {
 					<span>{date(current.month)} · {storyMetrics[metric].label}</span>
 				</div>
 			</div>
-			<GestureInput enabled={cameraModeEnabled} onGesture={handleGesture} />
+			<GestureInput enabled={cameraModeEnabled} showTips={gestureTipsVisible} onGesture={handleGesture} />
 			<div class="visualization-resize-area" style={`--three-d-pane:${threeDPanePercent}%`}>
 			<div class="visualization-focus-upper">
 				<div class="visualization-focus-controls" aria-label="Story Mode controls">
@@ -410,6 +397,7 @@ function toggleCameraMode() {
 						{/each}
 					</select></label></div>
 	<div class="gesture-control-group">
+	<button type="button" onclick={() => gestureTipsVisible = !gestureTipsVisible} aria-pressed={gestureTipsVisible}>Gesture tips: {gestureTipsVisible ? 'On' : 'Off'}</button>
 	<button type="button" onclick={() => dispatch({ type: 'togglePlayback' })} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} timeline</button>
 					<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: -1 })}>Previous</button>
 					<button type="button" onclick={() => dispatch({ type: 'stepStory', direction: 1 })}>Next</button>
@@ -419,7 +407,6 @@ function toggleCameraMode() {
 						<span class="playback-rate" aria-live="polite">{playbackRate}×</span>
 						<button type="button" onclick={() => dispatch({ type: 'adjustPlaybackRate', direction: 1 })} disabled={playbackRate === 8} aria-label="Double timeline speed">Faster</button>
 					</div>
-					{#if visualizationExpanded}<button type="button" onclick={() => dispatch({ type: 'toggleCameraMode' })} aria-pressed={cameraModeEnabled}>Gesture input: {cameraModeEnabled ? 'On' : 'Off'}</button>{/if}
 					<button type="button" onclick={resetSceneCamera}>Rear view</button>
 					{#if visualizationExpanded}
 						<button type="button" class="collapse-visualization-button" onclick={toggleVisualizationExpanded} aria-expanded={visualizationExpanded} aria-controls="story-mode-visualization">Collapse visualization</button>

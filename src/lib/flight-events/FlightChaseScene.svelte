@@ -1556,7 +1556,6 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 			{/if}
 		</div>
 	{/if}
-	<p class="flight-scene-caption">The aircraft departs an airport, follows the normalized data trajectory through the clouds, then descends into an arrival airport. The luminous trail preserves the graph shape in flight.</p>
 </div>
 
 <style>
@@ -1568,7 +1567,6 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	.flight-scene-fallback{display:grid;place-content:center;gap:8px;min-height:260px;padding:32px;text-align:center;color:#173e4c;background:linear-gradient(145deg,#d9edf0,#b9d6d2)}
 	.flight-scene-fallback strong{font:22px Georgia,serif;font-weight:400}
 	.flight-scene-fallback span{font-size:12px}
-	.flight-scene-caption{position:absolute;right:16px;bottom:10px;max-width:430px;margin:0;color:#173e4c;font-size:10px;line-height:1.45;text-align:right;text-shadow:0 1px rgba(255,255,255,.7);pointer-events:none}
 	.flight-tooltip-leader{position:absolute;height:1px;transform-origin:0 50%;background:rgba(255,255,255,.72);box-shadow:0 0 4px rgba(255,255,255,.45);pointer-events:none;z-index:4}
 	.flight-tooltip{position:absolute;width:min(244px,calc(100% - 24px));box-sizing:border-box;padding:12px 14px;border:1px solid rgba(255,255,255,.72);border-radius:10px;background:rgba(224,246,251,.9);box-shadow:0 10px 24px rgba(23,62,76,.22);color:#173e4c;pointer-events:none;z-index:5}
 	.flight-tooltip-date{color:#245d72;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.flight-tooltip-context-only{padding:4px 0;color:#173e4c;font:700 15px Arial;letter-spacing:.03em}
@@ -1577,6 +1575,6 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 	.flight-tooltip-value{display:block;margin-top:2px;color:#173e4c;font-size:14px}
 	.flight-tooltip-detail{display:flex;justify-content:space-between;gap:12px;margin-top:7px;color:#477481;font-size:10px;line-height:1.2}
 	.flight-tooltip-detail strong{color:#173e4c;font-weight:700;text-align:right}
-	@media(max-width:700px){.flight-scene canvas{min-height:220px}.flight-scene-fallback{min-height:220px;padding:24px 16px}.flight-scene-caption{right:10px;bottom:7px;max-width:270px;font-size:9px}}
+	@media(max-width:700px){.flight-scene canvas{min-height:220px}.flight-scene-fallback{min-height:220px;padding:24px 16px}}
 	@media(prefers-reduced-motion:reduce){.flight-scene canvas{min-height:220px}}
 </style>

@@ -16,8 +16,9 @@
 	type GestureEvent = { name: GestureName; x?: number; y?: number; delta?: number };
 	type Landmark = { x: number; y: number; z: number };
 
-	let { enabled = false, onGesture = (_event: GestureEvent) => {} } = $props<{
+	let { enabled = false, showTips = false, onGesture = (_event: GestureEvent) => {} } = $props<{
 		enabled?: boolean;
+		showTips?: boolean;
 		onGesture?: (event: GestureEvent) => void;
 	}>();
 
@@ -33,11 +34,14 @@
 	let previousPoint: { x: number; y: number } | undefined;
 	let smoothedPoint: { x: number; y: number } | undefined;
 	let previousPinchDistance: number | undefined;
-	let pinchActive = false;
+	let dwellPose = '';
+	let dwellStartedAt = 0;
+	let dwellActionTriggered = false;
+	let scrubEngaged = false;
+	let pinchStartedAt = 0;
+	let pinchEngaged = false;
 	let lastFrameTime = 0;
-	let lastTapTime = 0;
-	let lastTapSide = '';
-	let lastGestureTime = 0;
+	const gestureDwellMs = 1000;
 
 	function emit(name: GestureName, payload: Omit<GestureEvent, 'name'> = {}): void {
 		onGesture({ name, ...payload });
@@ -134,12 +138,24 @@
 			previousPose = hand.pose;
 			previousPoint = { ...currentPoint };
 			previousPinchDistance = hand.pinchDistance;
-			pinchActive = false;
-			if (hand.pose === 'open') emit('expand');
-			if (hand.pose === 'fist') emit('collapse');
-			if (hand.pinkyOnly) emit('resetTimeline');
-			if (hand.threeFinger) emit('rearView');
-			if (hand.twoFinger) emit('tooltip');
+			dwellPose = hand.pose;
+			dwellStartedAt = timestamp;
+			dwellActionTriggered = false;
+			scrubEngaged = false;
+		}
+
+		const dwellComplete = dwellPose === hand.pose && timestamp - dwellStartedAt >= gestureDwellMs;
+		if (dwellComplete && !dwellActionTriggered && hand.pose === 'open') {
+			emit('tapPlane');
+			dwellActionTriggered = true;
+		}
+		if (dwellComplete && !dwellActionTriggered && hand.pose === 'fist') {
+			emit('resetTimeline');
+			dwellActionTriggered = true;
+		}
+		if (hand.twoFinger && dwellComplete && !scrubEngaged) {
+			scrubEngaged = true;
+			previousPoint = { ...currentPoint };
 		}
 
 		if (hand.oneFinger && previousPoint && !poseChanged) {
@@ -148,40 +164,26 @@
 			if (Math.hypot(deltaX, deltaY) > 0.012) emit('orbit', { x: deltaX, y: deltaY });
 		}
 
-		if (hand.twoFinger && previousPoint) {
+		if (hand.twoFinger && scrubEngaged && previousPoint) {
 			const deltaX = currentPoint.x - previousPoint.x;
-			if (Math.abs(deltaX) > 0.006) emit('scrub', { delta: deltaX });
+			if (Math.abs(deltaX) > 0.012) emit('scrub', { delta: deltaX });
 		}
 
 		const pinchDetected = hand.pinchDistance < 0.14;
-		if (pinchDetected && !pinchActive) {
-			pinchActive = true;
+		if (pinchDetected && !pinchStartedAt) {
+			pinchStartedAt = timestamp;
+			pinchEngaged = false;
+		} else if (pinchDetected && !pinchEngaged && timestamp - pinchStartedAt >= gestureDwellMs) {
+			pinchEngaged = true;
 			previousPinchDistance = hand.pinchDistance;
-		} else if (pinchDetected && pinchActive && previousPinchDistance !== undefined) {
+		} else if (pinchDetected && pinchEngaged && previousPinchDistance !== undefined) {
 			const pinchDelta = hand.pinchDistance - previousPinchDistance;
 			if (Math.abs(pinchDelta) > 0.012) emit('zoom', { delta: pinchDelta });
 			previousPinchDistance = hand.pinchDistance;
 		} else if (!pinchDetected) {
-			pinchActive = false;
+			pinchStartedAt = 0;
+			pinchEngaged = false;
 			previousPinchDistance = hand.pinchDistance;
-		}
-
-		if (hand.oneFinger && poseChanged && timestamp - lastGestureTime > 280) {
-			const side = hand.index.x < 0.5 ? 'left' : 'right';
-			if (timestamp - lastTapTime < 500 && side === lastTapSide) {
-				emit(side === 'left' ? 'speedSlower' : 'speedFaster');
-			} else {
-				const tapPoint = { x: hand.index.x, y: hand.index.y };
-				window.setTimeout(() => {
-					if (!enabled || previousPose !== hand.pose || !previousPoint) return;
-					if (Math.hypot(previousPoint.x - tapPoint.x, previousPoint.y - tapPoint.y) < 0.045) {
-						emit('tapPlane', tapPoint);
-					}
-				}, 180);
-			}
-			lastTapTime = timestamp;
-			lastTapSide = side;
-			lastGestureTime = timestamp;
 		}
 
 		previousPoint = { ...currentPoint };
@@ -262,7 +264,12 @@
 		previousPoint = undefined;
 		smoothedPoint = undefined;
 		previousPinchDistance = undefined;
-		pinchActive = false;
+		dwellPose = '';
+		dwellStartedAt = 0;
+		dwellActionTriggered = false;
+		scrubEngaged = false;
+		pinchStartedAt = 0;
+		pinchEngaged = false;
 	}
 
 	$effect(() => {
@@ -278,21 +285,35 @@
 	onDestroy(stopCamera);
 </script>
 
-<div class="gesture-camera-preview" class:active={enabled}>
-	<video bind:this={video} class="gesture-camera" muted playsinline aria-label="Live camera preview for gesture input"></video>
-	<canvas bind:this={skeletonCanvas} class="gesture-skeleton" aria-hidden="true"></canvas>
-	<span class="gesture-camera-label">Gesture camera</span>
-	{#if enabled && (loading || statusMessage)}
-		<span class="gesture-status" role="status">{loading ? 'Loading hand gestures…' : statusMessage}</span>
+<div class="gesture-overlay">
+	<div class="gesture-camera-preview" class:active={enabled}>
+		<video bind:this={video} class="gesture-camera" muted playsinline aria-label="Live camera preview for gesture input"></video>
+		<canvas bind:this={skeletonCanvas} class="gesture-skeleton" aria-hidden="true"></canvas>
+		<span class="gesture-camera-label">Gesture camera</span>
+	</div>
+	{#if enabled && showTips}
+		<div class="gesture-help" role="region" aria-label="Gesture instructions">
+			<strong>Gestures</strong>
+			<ul>
+				<li>Open palm, 1 sec: play/pause</li>
+				<li>Two fingers, 1 sec + horizontal move: scrub</li>
+				<li>Fist, 1 sec: reset</li>
+				<li>One finger: orbit above the aircraft</li>
+				<li>Pinch, 1 sec + open/close: zoom</li>
+			</ul>
+		</div>
 	{/if}
 </div>
 
 <style>
-	.gesture-camera-preview{position:absolute;top:12px;right:12px;z-index:5;width:224px;aspect-ratio:4 / 3;display:none;overflow:hidden;border:2px solid rgba(232,251,255,.9);border-radius:6px;background:rgba(6,43,61,.8);box-shadow:0 4px 14px rgba(6,43,61,.3);pointer-events:none}
+	.gesture-overlay{position:absolute;top:12px;right:12px;z-index:5;width:224px;pointer-events:none}
+	.gesture-camera-preview{position:relative;width:100%;aspect-ratio:4 / 3;display:none;overflow:hidden;border:2px solid rgba(232,251,255,.9);border-radius:6px;background:rgba(6,43,61,.8);box-shadow:0 4px 14px rgba(6,43,61,.3)}
 	.gesture-camera-preview.active{display:block}
 	.gesture-camera{display:block;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.92}
 	.gesture-skeleton{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);pointer-events:none}
 	.gesture-camera-label{position:absolute;top:5px;left:6px;padding:2px 5px;border-radius:3px;background:rgba(6,43,61,.78);color:#f7fbff;font:700 9px Arial;letter-spacing:.3px}
-	.gesture-status{position:absolute;right:5px;bottom:5px;left:5px;max-width:none;padding:5px 6px;border-radius:4px;background:rgba(6,43,61,.82);color:#fff;font-size:9px;line-height:1.3}
-	@media(max-width:700px){.gesture-camera-preview{right:8px;width:176px}}
+	.gesture-help{margin-top:8px;padding:9px 10px;border:1px solid rgba(6,43,61,.72);border-radius:6px;background:transparent;box-shadow:none;color:#062b3d;font:10px/1.35 Arial}
+	.gesture-help strong{display:block;margin-bottom:5px;color:#062b3d;font-size:11px}
+	.gesture-help ul{display:grid;gap:4px;margin:0;padding-left:15px}
+	@media(max-width:700px){.gesture-overlay{right:8px;width:176px}}
 </style>
