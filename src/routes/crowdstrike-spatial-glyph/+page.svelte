@@ -44,7 +44,9 @@
  const maxDelay=$derived(Math.max(60,...series.map(r=>delay(r)??0)));
  const minDelay=$derived(Math.min(-15,...series.map(r=>delay(r)??0)));
  const x=(d:number)=>65+(d-1)*24;
- const yc=(v:number)=>190-v*1.35;
+ const peakRate=$derived(Math.max(rate(baseline) ?? 0,...series.map(row=>rate(row) ?? 0)));
+ const rateTop=$derived([4,8,12,20,40,60,80,100].find(limit=>limit>=peakRate) ?? 100);
+ const yc=(v:number)=>190-v/rateTop*135;
  const yd=(v:number)=>405-(v-minDelay)/(maxDelay-minDelay)*125;
  function line(kind:'cancel'|'delay'){let out='',gap=true;for(const r of series){const v=kind==='cancel'?rate(r):delay(r);if(v===null){gap=true;continue;}out+=(gap?'M':'L')+x(r.day)+','+(kind==='cancel'?yc(v):yd(v));gap=false;}return out;}
  function pointer(e:PointerEvent){const m=svg.getScreenCTM();if(!m)return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());cursor=Math.max(1,Math.min(31,(p.x-65)/24+1));day=Math.round(cursor);}
@@ -63,14 +65,7 @@
  <header><a href={resolve('/flight-events')}>← Original four-event website</a><span>LOCAL RESEARCH DRAFT · JULY 2024</span></header>
  <AirportCaseNav current="/crowdstrike-spatial-glyph"/>
  <div class="intro"><div><p class="eyebrow">CROWDSTRIKE / AIRPORT GLYPH EXPERIMENT</p><h1>One disruption.<br/>Different places, different paths.</h1><p class="lead">An airline-wide average can hide differences between airports. Read cancellations, arrival delay and pre-event flight volume in one symbol per departure airport, then follow an airport through July.</p></div><aside><strong>What this adds</strong><p>Where did disruption concentrate? Did the same airline recover at the same pace across its airports?</p><p>These are observed patterns around July 19, not counts of cancellations proven to be caused by CrowdStrike.</p></aside></div>
- <section class="controls" aria-label="Exploration controls">
-  <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>
-  <label>Inspect day<select bind:value={day} aria-label="Inspect day">{#each days as d}<option value={d}>July {d}</option>{/each}</select></label>
-  <button onclick={()=>{airline='DL';day=21;airport='ATL';hover=null;}}>Reset</button>
- </section>
- <div class="date-control"><button aria-label="Previous day" disabled={day===1} onclick={()=>day--}>←</button><input aria-label="Drag to inspect July date" type="range" min="1" max="31" step="1" bind:value={day}/><button aria-label="Next day" disabled={day===31} onclick={()=>day++}>→</button><strong>July {day}, 2024</strong></div>
- <div class="presets"><span>Jump to:</span>{#each [18,19,21,25,31] as d}<button class:chosen={day===d} onclick={()=>day=d}>Jul {d}{d===18?' · before':d===19?' · event':d===21?' · aftermath':''}</button>{/each}</div>
- <p class="scope"><strong>{names[airline]} · July {day}</strong> {totals.flights.toLocaleString()} flight records · {fmt(rate(totals))}% cancelled across selected airlines. The map shows a fixed sample of 40 airports. <a href={resolve('/#data-notes')}>About the data</a></p>
+ 
  <section class="panel">
   <div class="section-heading"><div><p class="eyebrow">01 / AIRPORT GLYPH MAP</p><h2>Airport patterns at a glance.</h2></div><span>{names[airline]} · July {day}, 2024</span></div>
   <p>Same map key as above. Select an airport to follow it below; hover to inspect values.</p>
@@ -91,6 +86,14 @@
    {#each plotted.filter(a=>a.code===airport||a.code===hover) as a}{@const p=position(a)!}<text x={p[0]+ringRadius(a.code)+7} y={p[1]-5} class="airport-label">{a.code}</text>{/each}
    <text x="30" y="490" class="map-note">Fixed 40-airport sample · Hawaii shown as an inset</text>
   </svg></div>
+  <div class="map-tools"><section class="controls" aria-label="Exploration controls">
+  <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>
+  <label>Inspect day<select bind:value={day} aria-label="Inspect day">{#each days as d}<option value={d}>July {d}</option>{/each}</select></label>
+  <button onclick={()=>{airline='DL';day=21;airport='ATL';hover=null;}}>Reset</button>
+ </section>
+ <div class="date-control"><button aria-label="Previous day" disabled={day===1} onclick={()=>day--}>←</button><input aria-label="Drag to inspect July date" type="range" min="1" max="31" step="1" bind:value={day}/><button aria-label="Next day" disabled={day===31} onclick={()=>day++}>→</button><strong>July {day}, 2024</strong></div>
+ <div class="presets"><span>Jump to:</span>{#each [18,19,21,25,31] as d}<button class:chosen={day===d} onclick={()=>day=d}>Jul {d}{d===18?' · before':d===19?' · event':d===21?' · aftermath':''}</button>{/each}</div>
+ <p class="scope">All airports · {totals.flights.toLocaleString()} flight records · {fmt(rate(totals))}% cancelled · 40 airports on map · <a href={resolve('/#data-notes')}>About the data</a></p></div>
   <aside class="airport-card" aria-live="polite"><div><p class="eyebrow">{hover?'GLYPH PREVIEW':'SELECTED AIRPORT'}</p><h3>{active.code} · {active.city||active.name}</h3><p>{active.name}</p><p class="small">Timeline selection: {airport}. Before-event records/day: {fmt(b.flights/18)}.</p></div><div class="measure-card"><span>Outer arc · cancellation rate</span><div class="big">{fmt(rate(c))}<small>%</small></div><p>{c.cancelled.toLocaleString()} cancelled / {c.flights.toLocaleString()} records<br/>July 1–18 reference: {fmt(rate(b))}%</p></div><div class="measure-card"><span>Inner color · mean arrival delay</span><div class="big delay-number">{fmt(delay(c))} <small>min</small></div><p>{c.arrival_count.toLocaleString()} valid arrival-delay records<br/>July 1–18 reference: {fmt(delay(b))} min</p></div></aside>
   {#if unmapped.length}<details><summary>{unmapped.length} airports outside the map projection — still included in totals</summary><div class="presets">{#each unmapped as a}<button onclick={()=>{airport=a.code;hover=null;}}>{a.code} · {a.city}</button>{/each}</div></details>{/if}
  </section>
@@ -99,8 +102,8 @@
   <p class="help">Drag the timeline or use the date control; the map and airport readout follow.</p>
   <div class="chart-scroll"><svg bind:this={svg} class="timeline" viewBox="0 0 830 455" role="slider" aria-label="Linked airport timeline date cursor" aria-valuemin="1" aria-valuemax="31" aria-valuenow={day} aria-valuetext={`July ${day}`} tabindex="0" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={()=>{dragging=false;cursor=null;}} onkeydown={key}>
    <rect x={x(19)-12} y="42" width={7*24} height="369" fill="#f4e4d4"/><text x={x(19)} y="25" class="axis">Jul 19–25 · event context</text>
-   <text x="65" y="48" class="axis-title">Cancelled / recorded departures (%)</text>
-   {#each [0,25,50,75,100] as v}<line x1="65" x2="785" y1={yc(v)} y2={yc(v)} stroke="#dae2df"/><text x="53" y={yc(v)+4} text-anchor="end" class="axis">{v}%</text>{/each}
+   <text x="65" y="48" class="axis-title">Cancellation rate (0–{rateTop}%)</text>
+   {#each [0,1,2,3,4].map(i=>i*rateTop/4) as v}<line x1="65" x2="785" y1={yc(v)} y2={yc(v)} stroke="#dae2df"/><text x="53" y={yc(v)+4} text-anchor="end" class="axis">{v}%</text>{/each}
    {#if rate(baseline)!==null}<line x1="65" x2="785" y1={yc(rate(baseline)!)} y2={yc(rate(baseline)!)} stroke="#167e78" stroke-dasharray="6 4"/>{/if}
    <path d={line('cancel')} fill="none" stroke="#bd5038" stroke-width="2.8"/>
    {#each series.filter(r=>rate(r)!==null) as r}<circle cx={x(r.day)} cy={yc(rate(r)!)} r="2.5" fill="#bd5038"/>{/each}
@@ -132,4 +135,13 @@
  @keyframes selection-appear{from{opacity:0;stroke-width:4}to{opacity:1;stroke-width:1.6}}
  @keyframes readout-appear{from{opacity:.3}to{opacity:1}}
  @media(prefers-reduced-motion:reduce){.airport-glyph,.delay-center,.cancellation-arc,.ring-track{transition:none}.selection-halo,.airport-card .big{animation:none}}
+
+ .map-tools{margin:8px 0 12px;padding:10px 12px;background:#eef3ed}
+ .map-tools .controls{padding:0;gap:8px 14px;background:transparent}
+ .map-tools .controls label{width:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ .map-tools button,.map-tools select{padding:6px 9px;min-height:32px;font-size:13px}
+ .map-tools .date-control{margin:8px 0;gap:8px;flex-wrap:wrap}
+ .map-tools .date-control input{min-width:80px}
+ .map-tools .presets{gap:5px;margin:0}
+ .map-tools .scope{padding:0;margin:6px 0 0;font-size:12px;line-height:1.4}
 </style>
