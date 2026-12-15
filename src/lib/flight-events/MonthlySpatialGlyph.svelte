@@ -1,4 +1,11 @@
 <script lang="ts">
+ import MapPlayback from '#lib/flight-events/MapPlayback.svelte';
+ import { mapIntro } from '#lib/flight-events/mapIntro';
+ let previewing = $state(false);
+ function showStep(step: number, active: boolean) {
+  if (active) day = step;
+  previewing = active;
+ }
  import AirportCaseNav from "#lib/flight-events/AirportCaseNav.svelte";
  import {untrack} from 'svelte';
  import {resolve} from '$app/paths';
@@ -87,7 +94,8 @@
    <div class="section-heading"><div><p class="eyebrow">01 / AIRPORT GLYPH MAP</p><h2>Airport patterns at a glance.</h2></div><span>{names[airline]} · {label(day)}</span></div>
    <p>Same map key as above. Select an airport to follow it below; hover to inspect values.</p>
    <p class="map-story-link"><a href={resolve(`/?storyMonth=${source.meta.periods[day - 1]}#story-mode-chart`)}>Return to Story Mode →</a></p>
-  <div class="glyph-map-scroll"><svg class="glyph-map" viewBox="0 0 900 510" role="group" aria-label="Airport glyph map: outer arcs show cancellation rate and inner colors show arrival delay">
+  <div class="glyph-map-scroll" use:mapIntro={{ steps: config.defaultMonth === 16 ? [13,14,15,16] : [23,26,29,32,35,37], show: showStep }}>
+  {#if previewing}<span class="preview-date">{label(day)}</span>{/if}<svg class="glyph-map" viewBox="0 0 900 510" role="group" aria-label="Airport glyph map: outer arcs show cancellation rate and inner colors show arrival delay">
    <rect width="900" height="510" fill="#edf3f2"/>
    {#each statePaths as d}<path {d} fill="#fcfcf8" stroke="#bdcecc" stroke-width=".7"/>{/each}
    {#each plotted as a}{@const p=position(a)!}{@const r=radius(a.code)}{@const outer=ringRadius(a.code)}{@const circumference=2*Math.PI*outer}{@const cancel=rate(current.get(a.code)!)}
@@ -107,6 +115,7 @@
   <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>
   <label>Inspect month<select bind:value={day} aria-label="Inspect month">{#each days as d}<option value={d}>{label(d)}</option>{/each}</select></label>
   <button onclick={()=>{airline='ALL';day=config.defaultMonth;airport='ATL';hover=null;}}>Reset</button>
+  <MapPlayback {days} show={showStep}/>
  </section>
  <div class="date-control"><button aria-label="Previous month" disabled={day===1} onclick={()=>day--}>←</button><input aria-label="Drag to inspect month" type="range" min="1" max={count} step="1" bind:value={day}/><button aria-label="Next month" disabled={day===count} onclick={()=>day++}>→</button><strong>{label(day)}</strong></div>
  <div class="presets"><span>Jump to:</span>{#each [1,config.eventStart,config.defaultMonth,config.eventEnd,count].filter((v,i,a)=>a.indexOf(v)===i).sort((a,b)=>a-b) as d}<button class:chosen={day===d} onclick={()=>day=d}>{label(d)}</button>{/each}</div>
@@ -170,4 +179,6 @@
  .map-tools .date-control input{min-width:80px}
  .map-tools .presets{gap:5px;margin:0}
  .map-tools .scope{padding:0;margin:6px 0 0;font-size:12px;line-height:1.4}
+ .glyph-map-scroll{position:relative}
+ .preview-date{position:absolute;top:8px;right:8px;pointer-events:none;background:#174653;color:white;padding:5px 10px;border-radius:4px;font-weight:bold;font-size:14px}
 </style>

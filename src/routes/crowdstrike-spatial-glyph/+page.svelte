@@ -1,4 +1,11 @@
 <script lang="ts">
+ import MapPlayback from '#lib/flight-events/MapPlayback.svelte';
+ import { mapIntro } from '#lib/flight-events/mapIntro';
+ let previewing = $state(false);
+ function showStep(step: number, active: boolean) {
+  if (active) day = step;
+  previewing = active;
+ }
  import AirportCaseNav from "#lib/flight-events/AirportCaseNav.svelte";
  import {resolve} from '$app/paths';
  import {geoAlbersUsa,geoPath} from 'd3-geo';
@@ -70,7 +77,8 @@
   <div class="section-heading"><div><p class="eyebrow">01 / AIRPORT GLYPH MAP</p><h2>Airport patterns at a glance.</h2></div><span>{names[airline]} · July {day}, 2024</span></div>
   <p>Same map key as above. Select an airport to follow it below; hover to inspect values.</p>
   <p class="map-story-link"><a href={resolve('/?storyMonth=2024-07#story-mode-chart')}>Return to Story Mode →</a></p>
-  <div class="glyph-map-scroll"><svg class="glyph-map" viewBox="0 0 900 510" role="group" aria-label="Airport glyph map: outer arcs show cancellation rate and inner colors show arrival delay">
+  <div class="glyph-map-scroll" use:mapIntro={{ steps: [18,19,20,21], show: showStep }}>
+  {#if previewing}<span class="preview-date">{"Jul " + day}</span>{/if}<svg class="glyph-map" viewBox="0 0 900 510" role="group" aria-label="Airport glyph map: outer arcs show cancellation rate and inner colors show arrival delay">
    <rect width="900" height="510" fill="#edf3f2"/>
    {#each statePaths as d}<path {d} fill="#fcfcf8" stroke="#bdcecc" stroke-width=".7"/>{/each}
    {#each plotted as a}{@const p=position(a)!}{@const r=radius(a.code)}{@const outer=ringRadius(a.code)}{@const circumference=2*Math.PI*outer}{@const cancel=rate(current.get(a.code)!)}
@@ -90,6 +98,7 @@
   <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>
   <label>Inspect day<select bind:value={day} aria-label="Inspect day">{#each days as d}<option value={d}>July {d}</option>{/each}</select></label>
   <button onclick={()=>{airline='DL';day=21;airport='ATL';hover=null;}}>Reset</button>
+  <MapPlayback {days} show={showStep}/>
  </section>
  <div class="date-control"><button aria-label="Previous day" disabled={day===1} onclick={()=>day--}>←</button><input aria-label="Drag to inspect July date" type="range" min="1" max="31" step="1" bind:value={day}/><button aria-label="Next day" disabled={day===31} onclick={()=>day++}>→</button><strong>July {day}, 2024</strong></div>
  <div class="presets"><span>Jump to:</span>{#each [18,19,21,25,31] as d}<button class:chosen={day===d} onclick={()=>day=d}>Jul {d}{d===18?' · before':d===19?' · event':d===21?' · aftermath':''}</button>{/each}</div>
@@ -144,4 +153,6 @@
  .map-tools .date-control input{min-width:80px}
  .map-tools .presets{gap:5px;margin:0}
  .map-tools .scope{padding:0;margin:6px 0 0;font-size:12px;line-height:1.4}
+ .glyph-map-scroll{position:relative}
+ .preview-date{position:absolute;top:8px;right:8px;pointer-events:none;background:#174653;color:white;padding:5px 10px;border-radius:4px;font-weight:bold;font-size:14px}
 </style>

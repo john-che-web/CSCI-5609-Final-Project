@@ -1,4 +1,11 @@
 <script lang="ts">
+ import MapPlayback from '#lib/flight-events/MapPlayback.svelte';
+ import { mapIntro } from '#lib/flight-events/mapIntro';
+ let previewing = $state(false);
+ function showStep(step: number, active: boolean) {
+  if (active) day = step;
+  previewing = active;
+ }
  import AirportCaseNav from "#lib/flight-events/AirportCaseNav.svelte";
  import {resolve} from '$app/paths';
  import {geoAlbersUsa,geoPath} from 'd3-geo';
@@ -75,7 +82,8 @@
    <div><h3>Inner color = mean arrival delay</h3><div class="color-ramp"></div><div class="ramp-labels"><span>−180 min or earlier</span><span>0</span><span>180+ min late</span></div><p class="small">Gray center: fewer than 5 valid arrival-delay records, low reference traffic, or unavailable data. A full ring with a gray center can mean all flights were cancelled.</p></div>
    <div><h3>Inner area = pre-event traffic</h3><p class="small">More records per day → larger inner circle. Scale stays the same across dates and airlines; minimum visible radius 3 px. A dashed gray ring indicates insufficient cancellation-rate data, not 0% cancellation.</p></div>
   </div>
-  <div class="glyph-map-scroll"><svg class="glyph-map" viewBox="0 0 900 510" role="group" aria-label="Airport glyph map: outer arcs show cancellation rate and inner colors show arrival delay">
+  <div class="glyph-map-scroll" use:mapIntro={{ steps: [9,10,11,12], show: showStep }}>
+  {#if previewing}<span class="preview-date">{"Sep " + day}</span>{/if}<svg class="glyph-map" viewBox="0 0 900 510" role="group" aria-label="Airport glyph map: outer arcs show cancellation rate and inner colors show arrival delay">
    <rect width="900" height="510" fill="#edf3f2"/>
    {#each statePaths as d}<path {d} fill="#fcfcf8" stroke="#bdcecc" stroke-width=".7"/>{/each}
    {#each plotted as a}{@const p=position(a)!}{@const r=radius(a.code)}{@const outer=ringRadius(a.code)}{@const circumference=2*Math.PI*outer}{@const cancel=rate(current.get(a.code)!)}
@@ -95,6 +103,7 @@
   <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>
   <label>Inspect day<select bind:value={day} aria-label="Inspect day">{#each days as d}<option value={d}>September {d}</option>{/each}</select></label>
   <button onclick={()=>{airline='ALL';day=13;airport='ATL';hover=null;}}>Reset</button>
+  <MapPlayback {days} show={showStep}/>
  </section>
  <div class="date-control"><button aria-label="Previous day" disabled={day===1} onclick={()=>day--}>←</button><input aria-label="Drag to inspect September date" type="range" min="1" max="30" step="1" bind:value={day}/><button aria-label="Next day" disabled={day===30} onclick={()=>day++}>→</button><strong>September {day}, 2001</strong></div>
  <div class="presets"><span>Jump to:</span>{#each [10,11,12,13,17,30] as d}<button class:chosen={day===d} onclick={()=>day=d}>Sep {d}{d===10?' · before':d===11?' · attacks':d===12?' · shutdown':d===13?' · initial reopening':''}</button>{/each}</div>
@@ -149,4 +158,6 @@
  .map-tools .date-control input{min-width:80px}
  .map-tools .presets{gap:5px;margin:0}
  .map-tools .scope{padding:0;margin:6px 0 0;font-size:12px;line-height:1.4}
+ .glyph-map-scroll{position:relative}
+ .preview-date{position:absolute;top:8px;right:8px;pointer-events:none;background:#174653;color:white;padding:5px 10px;border-radius:4px;font-weight:bold;font-size:14px}
 </style>
