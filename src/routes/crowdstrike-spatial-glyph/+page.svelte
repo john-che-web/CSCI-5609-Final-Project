@@ -1,4 +1,7 @@
 <script lang="ts">
+ import TimelineLines from '#lib/flight-events/TimelineLines.svelte';
+ let chart: { finish: () => void; replay: () => void };
+ let preview=$state<number|null>(null);
  import MapFinding from '#lib/flight-events/MapFinding.svelte';
  import MapPlayback from '#lib/flight-events/MapPlayback.svelte';
  import { mapIntro } from '#lib/flight-events/mapIntro';
@@ -54,19 +57,17 @@
  const x=(d:number)=>65+(d-1)*24;
  const peakRate=$derived(Math.max(rate(baseline) ?? 0,...series.map(row=>rate(row) ?? 0)));
  const rateTop=$derived([4,8,12,20,40,60,80,100].find(limit=>limit>=peakRate) ?? 100);
- const yc=(v:number)=>190-v/rateTop*135;
- const yd=(v:number)=>405-(v-minDelay)/(maxDelay-minDelay)*125;
- function line(kind:'cancel'|'delay'){let out='',gap=true;for(const r of series){const v=kind==='cancel'?rate(r):delay(r);if(v===null){gap=true;continue;}out+=(gap?'M':'L')+x(r.day)+','+(kind==='cancel'?yc(v):yd(v));gap=false;}return out;}
  function pointer(e:PointerEvent){const m=svg.getScreenCTM();if(!m)return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());cursor=Math.max(1,Math.min(31,(p.x-65)/24+1));day=Math.round(cursor);}
- function down(e:PointerEvent){if(e.button!==0)return;e.preventDefault();dragging=true;svg.setPointerCapture(e.pointerId);pointer(e);}
+ function down(e:PointerEvent){chart.finish();if(e.button!==0)return;e.preventDefault();dragging=true;svg.setPointerCapture(e.pointerId);pointer(e);}
  function move(e:PointerEvent){if(dragging)pointer(e);}
  function up(e:PointerEvent){if(!dragging)return;pointer(e);dragging=false;cursor=null;if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);}
- function key(e:KeyboardEvent){if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();day=e.key==='Home'?1:e.key==='End'?31:Math.max(1,Math.min(31,day+(e.key==='ArrowRight'?1:-1)));}}
+ function key(e:KeyboardEvent){chart.finish();if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();day=e.key==='Home'?1:e.key==='End'?31:Math.max(1,Math.min(31,day+(e.key==='ArrowRight'?1:-1)));}}
  const fmt=(v:number|null,d=1)=>v===null?'N/A':v.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d});
  const signed=(v:number|null)=>v===null?'N/A':(v>=0?'+':'')+fmt(v);
  const totals=$derived(sum(filtered.filter(r=>r.day===day)));
  const now=$derived(series[day-1]);
  const finding=$derived(airline==='DL' && day===21 ? 'outage' : null);
+ const reading=$derived(series[(preview??day)-1]);
 </script>
 
 <svelte:head><title>CrowdStrike — airport glyph draft</title><meta name="description" content="Explore July 2024 airport cancellation patterns with linked map and daily timeline."/></svelte:head>
@@ -113,26 +114,14 @@
   <aside class="airport-card" aria-live="polite"><div><p class="eyebrow">{hover?'GLYPH PREVIEW':'SELECTED AIRPORT'}</p><h3>{active.code} · {active.city||active.name}</h3><p>{active.name}</p><p class="small">Timeline selection: {airport}. Before-event records/day: {fmt(b.flights/18)}.</p></div><div class="measure-card"><span>Outer arc · cancellation rate</span><div class="big">{fmt(rate(c))}<small>%</small></div><p>{c.cancelled.toLocaleString()} cancelled / {c.flights.toLocaleString()} records<br/>July 1–18 reference: {fmt(rate(b))}%</p></div><div class="measure-card"><span>Inner color · mean arrival delay</span><div class="big delay-number">{fmt(delay(c))} <small>min</small></div><p>{c.arrival_count.toLocaleString()} valid arrival-delay records<br/>July 1–18 reference: {fmt(delay(b))} min</p></div></aside>
   {#if unmapped.length}<details><summary>{unmapped.length} airports outside the map projection — still included in totals</summary><div class="presets">{#each unmapped as a}<button onclick={()=>{airport=a.code;hover=null;}}>{a.code} · {a.city}</button>{/each}</div></details>{/if}
  </section>
- <section class="panel">
+ <section class="panel" id="crowdstrike-lines">
   <div class="section-heading"><div><p class="eyebrow">02 / FOLLOW THE SAME AIRPORT THROUGH TIME</p><h2>{airport} · {selected.city||selected.name}</h2></div><label>Airport<select bind:value={airport} aria-label="Timeline airport">{#each airports as a}<option value={a.code}>{a.code} · {a.city||a.name}</option>{/each}</select></label></div>
-  <p class="help">Drag the timeline or use the date control; the map and airport readout follow.</p>
+  <div class="replay-row"><button onclick={()=>preview===null?chart.replay():chart.finish()}>{preview===null?'↻ Replay':'Skip animation'}</button><span>Drag to inspect a date and update the map.</span></div>
   <div class="chart-scroll"><svg bind:this={svg} class="timeline" viewBox="0 0 830 455" role="slider" aria-label="Linked airport timeline date cursor" aria-valuemin="1" aria-valuemax="31" aria-valuenow={day} aria-valuetext={`July ${day}`} tabindex="0" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={()=>{dragging=false;cursor=null;}} onkeydown={key}>
-   <rect x={x(19)-12} y="42" width={7*24} height="369" fill="#f4e4d4"/><text x={x(19)} y="25" class="axis">Jul 19–25 · event context</text>
-   <text x="65" y="48" class="axis-title">Cancellation rate (0–{rateTop}%)</text>
-   {#each [0,1,2,3,4].map(i=>i*rateTop/4) as v}<line x1="65" x2="785" y1={yc(v)} y2={yc(v)} stroke="#dae2df"/><text x="53" y={yc(v)+4} text-anchor="end" class="axis">{v}%</text>{/each}
-   {#if rate(baseline)!==null}<line x1="65" x2="785" y1={yc(rate(baseline)!)} y2={yc(rate(baseline)!)} stroke="#167e78" stroke-dasharray="6 4"/>{/if}
-   <path d={line('cancel')} fill="none" stroke="#bd5038" stroke-width="2.8"/>
-   {#each series.filter(r=>rate(r)!==null) as r}<circle cx={x(r.day)} cy={yc(rate(r)!)} r="2.5" fill="#bd5038"/>{/each}
-   <text x="65" y="255" class="axis-title">Mean arrival delay (minutes; valid records only)</text>
-   {#each [minDelay,0,maxDelay] as v}<line x1="65" x2="785" y1={yd(v)} y2={yd(v)} stroke="#dae2df"/><text x="53" y={yd(v)+4} text-anchor="end" class="axis">{Math.round(v)}</text>{/each}
-   <path d={line('delay')} fill="none" stroke="#167e78" stroke-width="2.8"/>
+   <TimelineLines bind:this={chart} bind:preview {series} {airport} {airline} {day} {cursor} {rateTop} {minDelay} {maxDelay} reference={rate(baseline)} start={19} end={25} label={d=>"Jul "+d}/>
    {#each [1,5,10,15,19,23,27,31] as d}<text x={x(d)} y="439" text-anchor="middle" class="axis">Jul {d}</text>{/each}
-   <line x1={x(cursor??day)} x2={x(cursor??day)} y1="42" y2="411" stroke="#183f4b" stroke-width="1.5"/>
-   <rect x={x(cursor??day)-8} y="34" width="16" height="14" rx="3" fill="white" stroke="#183f4b"/>
-   {#if rate(now)!==null}<circle cx={x(day)} cy={yc(rate(now)!)} r="5" fill="#bd5038" stroke="white"/>{/if}
-   {#if delay(now)!==null}<circle cx={x(day)} cy={yd(delay(now)!)} r="5" fill="#167e78" stroke="white"/>{/if}
   </svg></div>
-  <div class="readout" aria-live="polite"><strong>{airport} · July {day} · {names[airline]}</strong><span>{now.flights.toLocaleString()} records · {now.cancelled.toLocaleString()} cancelled · {fmt(rate(now))}% cancellation rate · {fmt(delay(now))} min mean arrival delay</span></div>
+  <div class="readout" aria-live={preview===null?"polite":"off"}><strong>{airport} · July {preview??day} · {names[airline]}</strong><span>{reading.flights.toLocaleString()} records · {reading.cancelled.toLocaleString()} cancelled · {fmt(rate(reading))}% cancellation rate · {fmt(delay(reading))} min mean arrival delay</span></div>
  </section>
 
 
@@ -162,4 +151,7 @@
  .map-tools .scope{padding:0;margin:6px 0 0;font-size:12px;line-height:1.4}
  .glyph-map-scroll{position:relative}
  .preview-date{position:absolute;top:8px;right:8px;pointer-events:none;background:#174653;color:white;padding:5px 10px;border-radius:4px;font-weight:bold;font-size:14px}
+ .replay-row{display:flex;gap:12px;align-items:center;margin:8px 0 14px;color:#526f77;font-size:13px}
+ .replay-row button{background:#126e69;border:0;color:white;border-radius:5px;padding:8px 14px;cursor:pointer}
+ @media(prefers-reduced-motion:reduce){.replay-row button{display:none}}
 </style>
