@@ -4,6 +4,7 @@
  import FinancialSpatial from './financial-crisis-spatial-glyph/+page.svelte';
  import CovidSpatial from './covid-spatial-glyph/+page.svelte';
  import CrowdStrikeSpatial from './crowdstrike-spatial-glyph/+page.svelte';
+ import Bubbles from '#lib/flight-events/Bubbles.svelte';
  import StoryMode from '#lib/flight-events/StoryMode.svelte';
 
  const chapters=[
@@ -13,7 +14,8 @@
    {id:'financial',number:'03',label:'Financial crisis',title:'When service shrank without a cancellation spike.'},
   {id:'covid',number:'04',label:'COVID-19',title:'When the schedule collapsed everywhere—then returned unevenly.'},
    {id:'crowdstrike',number:'05',label:'CrowdStrike outage',title:'When one day exposed different airport vulnerabilities.'},
-   {id:'synthesis',number:'06',label:'What recovery means',title:'Recovery is not one line going back up.'}
+   {id:'bubbles',number:'06',label:'Airport explorer',title:'Do fewer delays mean better service?'},
+   {id:'synthesis',number:'07',label:'What recovery means',title:'Recovery is not one line going back up.'}
  ];
  let active=$state('opening');
  let observer:IntersectionObserver|undefined;
@@ -78,8 +80,13 @@
     <div class="embedded-spatial"><CrowdStrikeSpatial /></div>
    </section>
 
-   <section id="synthesis" data-story-chapter class="story-chapter synthesis">
-    <p class="eyebrow">05 / THE TAKEAWAY</p><h2>Recovery has to be measured in more than one way.</h2>
+   <section id="bubbles" data-story-chapter class="story-chapter event-section">
+    <div class="section-intro"><p class="eyebrow">06 / AIRPORT EXPLORER</p><h2>Do fewer delays mean better service?</h2>
+    <p>Each bubble is an airport. Move up for more cancellations, right for longer delays. Select a bubble and press Play to trace its last six dates. Cancelled flights generally have no arrival delay.</p></div>
+    <Bubbles />
+   </section>
+   <section id="synthesis"  data-story-chapter class="story-chapter synthesis">
+    <p class="eyebrow">07 / THE TAKEAWAY</p><h2>Recovery has to be measured in more than one way.</h2>
     <div class="takeaway-grid"><article><span>01</span><h3>Capacity</h3><p>Did scheduled service return to the same month or day in the reference period?</p></article><article><span>02</span><h3>Completed journeys</h3><p>Did flights actually operate, or did cancellation pressure remain high?</p></article><article><span>03</span><h3>Place</h3><p>Did the same recovery happen at every airport, or did the network leave some regions behind?</p></article></div>
     <p class="closing">The four events belong in one story because they reveal four different shapes of disruption: a national shutdown, a slow contraction, a global collapse and a concentrated technology failure. The common question is not simply “when did flights recover?” It is “what recovered, where, and for whom?”</p>
     <details id="data-notes" style="margin-top:24px;font-size:12px;color:#71817e">
