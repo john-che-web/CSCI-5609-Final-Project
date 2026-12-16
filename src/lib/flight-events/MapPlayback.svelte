@@ -21,7 +21,7 @@
   timer = window.setTimeout(() => {
    index++;
    tick();
-  }, 650 / 3);
+  }, 650 / 2);
  }
 
  function toggle() {
