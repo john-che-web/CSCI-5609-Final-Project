@@ -1,4 +1,5 @@
 <script lang="ts">
+ import MapFinding from '#lib/flight-events/MapFinding.svelte';
  import MapPlayback from '#lib/flight-events/MapPlayback.svelte';
  import { mapIntro } from '#lib/flight-events/mapIntro';
  let previewing = $state(false);
@@ -65,6 +66,7 @@
  const signed=(v:number|null)=>v===null?'N/A':(v>=0?'+':'')+fmt(v);
  const totals=$derived(sum(filtered.filter(r=>r.day===day)));
  const now=$derived(series[day-1]);
+ const finding=$derived(airline==='DL' && day===21 ? 'outage' : null);
 </script>
 
 <svelte:head><title>CrowdStrike — airport glyph draft</title><meta name="description" content="Explore July 2024 airport cancellation patterns with linked map and daily timeline."/></svelte:head>
@@ -93,6 +95,11 @@
    {/each}
    {#each plotted.filter(a=>a.code===airport||a.code===hover) as a}{@const p=position(a)!}<text x={p[0]+ringRadius(a.code)+7} y={p[1]-5} class="airport-label">{a.code}</text>{/each}
    <text x="30" y="490" class="map-note">Fixed 40-airport sample · Hawaii shown as an inset</text>
+   {#if finding && !hover && !previewing}
+    {@const code='ATL'}
+    {@const target=plotted.find(a=>a.code===code)}
+    {#if target}<MapFinding kind={finding} point={position(target)!} radius={ringRadius(code)}/>{/if}
+   {/if}
   </svg></div>
   <div class="map-tools"><section class="controls" aria-label="Exploration controls">
   <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>

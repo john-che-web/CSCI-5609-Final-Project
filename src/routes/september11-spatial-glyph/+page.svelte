@@ -1,4 +1,5 @@
 <script lang="ts">
+ import MapFinding from '#lib/flight-events/MapFinding.svelte';
  import MapPlayback from '#lib/flight-events/MapPlayback.svelte';
  import { mapIntro } from '#lib/flight-events/mapIntro';
  let previewing = $state(false);
@@ -65,6 +66,7 @@
  const signed=(v:number|null)=>v===null?'N/A':(v>=0?'+':'')+fmt(v);
  const totals=$derived(sum(source.all_airport_rows.filter(r=>r.day===day&&(airline==='ALL'||r.airline===airline))));
  const now=$derived(series[day-1]);
+ const finding=$derived(airline==='ALL' && day===13 ? 'shutdown' : null);
 </script>
 
 <svelte:head><title>9/11 — airport glyph draft</title><meta name="description" content="Explore September 2001 airport cancellation patterns with linked map and daily timeline."/></svelte:head>
@@ -82,7 +84,7 @@
    <div><h3>Inner color = mean arrival delay</h3><div class="color-ramp"></div><div class="ramp-labels"><span>−180 min or earlier</span><span>0</span><span>180+ min late</span></div><p class="small">Gray center: fewer than 5 valid arrival-delay records, low reference traffic, or unavailable data. A full ring with a gray center can mean all flights were cancelled.</p></div>
    <div><h3>Inner area = pre-event traffic</h3><p class="small">More records per day → larger inner circle. Scale stays the same across dates and airlines; minimum visible radius 3 px. A dashed gray ring indicates insufficient cancellation-rate data, not 0% cancellation.</p></div>
   </div>
-  <div class="glyph-map-scroll" use:mapIntro={{ steps: [9,10,11,12], show: showStep }}>
+  <div class="glyph-map-scroll" use:mapIntro={{ steps: [9,10,11,12,13], show: showStep }}>
   {#if previewing}<span class="preview-date">{"Sep " + day}</span>{/if}<svg class="glyph-map" viewBox="0 0 900 510" role="group" aria-label="Airport glyph map: outer arcs show cancellation rate and inner colors show arrival delay">
    <rect width="900" height="510" fill="#edf3f2"/>
    {#each statePaths as d}<path {d} fill="#fcfcf8" stroke="#bdcecc" stroke-width=".7"/>{/each}
@@ -98,6 +100,11 @@
    {/each}
    {#each plotted.filter(a=>a.code===airport||a.code===hover) as a}{@const p=position(a)!}<text x={p[0]+ringRadius(a.code)+7} y={p[1]-5} class="airport-label">{a.code}</text>{/each}
    <text x="30" y="490" class="map-note">Fixed 40-airport sample · Hawaii shown as an inset</text>
+   {#if finding && !hover && !previewing}
+    {@const code='ORD'}
+    {@const target=plotted.find(a=>a.code===code)}
+    {#if target}<MapFinding kind={finding} point={position(target)!} radius={ringRadius(code)}/>{/if}
+   {/if}
   </svg></div>
   <div class="map-tools"><section class="controls" aria-label="Exploration controls">
   <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import MapFinding from '#lib/flight-events/MapFinding.svelte';
  import MapPlayback from '#lib/flight-events/MapPlayback.svelte';
  import { mapIntro } from '#lib/flight-events/mapIntro';
  let previewing = $state(false);
@@ -82,6 +83,7 @@
  const maxVolume=$derived(Math.max(1,...series.map(r=>r.flights)));
  const yv=(v:number)=>675-v/maxVolume*150;
  function volumeLine(){let result='',gap=true;for(const r of series){if(!r.flights){gap=true;continue;}result+=(gap?'M':'L')+x(r.day)+','+yv(r.flights);gap=false;}return result;}
+ const finding=$derived(airline==='ALL' ? (config.defaultMonth===16 && day===16 ? 'pandemic' : config.defaultMonth===33 && day===37 ? 'crisis' : null) : null);
 </script>
 
 <svelte:head><title>{config.title} — monthly airport glyphs</title><meta name="description" content="Explore monthly airport cancellation, delay and flight-volume patterns."/></svelte:head>
@@ -110,6 +112,11 @@
    {/each}
    {#each plotted.filter(a=>a.code===airport||a.code===hover) as a}{@const p=position(a)!}<text x={p[0]+ringRadius(a.code)+7} y={p[1]-5} class="airport-label">{a.code}</text>{/each}
     <text x="30" y="490" class="map-note">Fixed 40-airport sample · Hawaii shown as an inset</text>
+   {#if finding && !hover && !previewing}
+    {@const code=finding==='pandemic' ? 'LAX' : 'PHX'}
+    {@const target=plotted.find(a=>a.code===code)}
+    {#if target}<MapFinding kind={finding} point={position(target)!} radius={ringRadius(code)}/>{/if}
+   {/if}
   </svg></div>
   <div class="map-tools"><section class="controls" aria-label="Exploration controls">
   <label>Reporting airline<select bind:value={airline} aria-label="Reporting airline">{#each codes as code}<option value={code}>{names[code]}</option>{/each}</select></label>
